@@ -131,4 +131,3 @@
 - **LightGBM** → Fewer trades, lower win rate, but **higher PnL, Sharpe, PnL/trade, and lower drawdowns**.  
 - Both models peak in **Q2** and are strongest during mid-morning hours (9–12h).  
 - Weekends are more profitable under LightGBM, while weekdays dominate for XGBoost.  
-- Holidays are profitable but less significant than normal days.  
