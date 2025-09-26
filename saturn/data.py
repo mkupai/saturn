@@ -12,12 +12,14 @@ class DataPreprocessor:
                  date_col: str = "date",
                  spread_col: str = "spread",
                  target_col: str = "target",
-                 drop_cols: list[str] = ["date", "spread", "target"],
+                 drop_cols: list[str] | None = None,
                  rolling_columns: list[str] | None = None,
                  lag_columns: list[str] | None = None, 
                  window_sizes: list[int] | None = None,
                  lag_sizes: list[int] | None = None,
-                 target_type: str = "binary"):
+                 target_type: str = "binary",
+                 threshold_type: str = "mean",
+                 threshold_value: float | None = None):
         
         self.data_raw = df
         self.data     = df.copy()
@@ -32,14 +34,25 @@ class DataPreprocessor:
         self.date_col   = date_col
         self.spread_col = spread_col
         self.target_col = target_col
-        self.drop_cols  = drop_cols
 
+        if drop_cols is None: 
+            self.drop_cols = ["date", "spread", "target"]
+        else:
+            self.drop_cols = drop_cols
+
+        if target_type == "chain":
+            self.drop_cols = [c for c in self.drop_cols if c != "target"]
+            self.drop_cols += [f"{target_col}_1", f"{target_col}_2"]
+    
         self.rolling_columns = rolling_columns
         self.lag_columns     = lag_columns
 
         self.window_sizes = window_sizes
         self.lag_sizes    = lag_sizes
-        self.target_type  = target_type
+
+        self.target_type     = target_type
+        self.threshold_type  = threshold_type
+        self.threshold_value = threshold_value
 
     def reset_data(self):
         self.data = self.data_raw.copy()
@@ -53,8 +66,8 @@ class DataPreprocessor:
         self.data["day_of_month"] = self.data[self.date_col].dt.day
         self.data["day_of_year"]  = self.data[self.date_col].dt.dayofyear
         self.data["week_of_year"] = self.data[self.date_col].dt.isocalendar().week
-        self.data["is_weekend"]   = self.data[self.date_col].dt.dayofweek >= 5
-        self.data["is_holiday"]   = self.data[self.date_col].dt.date.isin(self.holidays)
+        self.data["is_weekend"]   = (self.data[self.date_col].dt.dayofweek >= 5).astype(int)
+        self.data["is_holiday"]   = self.data[self.date_col].dt.date.isin(self.holidays).astype(int)
 
         return None
     
@@ -71,6 +84,9 @@ class DataPreprocessor:
         return None
 
     def add_rolling_features(self):
+        if not self.rolling_columns or not self.window_sizes:
+            raise ValueError("rolling_columns and/or window_sizes not set.")
+
         rolling_dict = {}
         for col in self.rolling_columns:
             for window in self.window_sizes:
@@ -79,21 +95,26 @@ class DataPreprocessor:
                 rolling_dict[f"{col}_rolling_min_{window}"]    = self.data[col].rolling(window).min()
                 rolling_dict[f"{col}_rolling_max_{window}"]    = self.data[col].rolling(window).max()
                 rolling_dict[f"{col}_rolling_median_{window}"] = self.data[col].rolling(window).median()
-            
-        rolling_features = pd.DataFrame(rolling_dict, index=self.data.index)
-        self.data = pd.concat([self.data, rolling_features], axis=1)
+        
+        if rolling_dict:
+            rolling_features = pd.DataFrame(rolling_dict, index=self.data.index)
+            self.data = pd.concat([self.data, rolling_features], axis=1)
 
         return None
 
     def add_lag_features(self):
+        if not self.lag_columns or not self.lag_sizes:
+            raise ValueError("lag_columns and/or lag_sizes not set.")
+        
         lag_dict = {}
         for col in self.lag_columns:
             for lag in self.lag_sizes:
                 lag_dict[f"{col}_lag_{lag}"] = self.data[col].shift(lag)
         
-        lag_features = pd.DataFrame(lag_dict, index=self.data.index)
-        self.data = pd.concat([self.data, lag_features], axis=1)
-        
+        if lag_dict:
+            lag_features = pd.DataFrame(lag_dict, index=self.data.index)
+            self.data = pd.concat([self.data, lag_features], axis=1)
+            
         return None
     
     def add_target_variable(self):
@@ -102,10 +123,29 @@ class DataPreprocessor:
         elif self.target_type == "ternary":
             self.data[self.target_col] = np.where(self.data[self.spread_col] > 0.01, 1, 
                                          np.where(self.data[self.spread_col] < -0.01, -1, 0))
-        elif self.target_type == "stack":
-            raise ValueError("Not implemented yet.")
+        elif self.target_type == "chain":            
+            if self.threshold_type == "mean":
+                threshold = self.data[self.spread_col].mean()
+            elif self.threshold_type == "median":
+                threshold = self.data[self.spread_col].median()
+            elif self.threshold_type == "quantile":
+                threshold = self.data[self.spread_col].quantile(self.threshold_value)
+            elif self.threshold_type == "custom":
+                threshold = self.threshold_value
+            else:
+                raise ValueError("Invalid threshold_type. target_type values can be 'mean', 'median', 'quantile', 'custom'.")
+            
+            target_col_1 = self.target_col + "_1"
+            target_col_2 = self.target_col + "_2"
+
+            # NOTE: If the spread is big enough (i.e bigger than threshold, then 1, else zero)
+            self.data[target_col_1] = np.where(self.data[self.spread_col] > threshold, 1, 0)
+
+            # NOTE: This is done at fold level: If the spread is big enough, then predict direction. 
+            self.data[target_col_2] = np.where(self.data[self.spread_col] > 0, 1, 0)
+
         else:
-            raise ValueError("Invalid target_type. target_type values can be 'binary', 'ternary', or 'stack'.")
+            raise ValueError("Invalid target_type. target_type values can be 'binary', 'ternary', or 'chain'.")
 
         return None
     
@@ -123,8 +163,19 @@ class DataPreprocessor:
         
         self.data.dropna(inplace=True)
         
+        # Features
         X = self.data[self.data.columns.difference(self.drop_cols)]
-        y = self.data[self.target_col]
+        
+        # Target
+        if self.target_type == "chain":
+            target_col_1 = self.target_col + "_1"
+            target_col_2 = self.target_col + "_2"
+
+            y = self.data[[target_col_1, target_col_2]]
+        else:
+            y = self.data[self.target_col]
+
+        # Metadata
         z = self.data[[self.date_col , self.spread_col]]
         
         return X, y, z
