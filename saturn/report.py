@@ -43,6 +43,53 @@ def store_fold_data(results_log, model, X_test, y_test, z_test, *, prob_threshol
 
     return None
 
+# Callback to store chain fold data, that is then used for trading report
+def store_fold_data_chain(results_log, model, X_test, y_test, z_test, *, prob_threshold=0.55):
+    # Step 1: Predictions for both models in the chain
+    pred_class = model.predict(X_test)
+    pred_proba = model.predict_proba(X_test)
+    
+    # Step 2: Second trade filter
+    long_signal  = np.where(pred_proba[:, 0] > prob_threshold, 1, 0)
+    short_signal = np.where(pred_proba[:, 0] < (1 - prob_threshold), -1, 0)
+    
+    # Step 3: Spread & returns
+    spread = z_test["spread"].values
+    
+    # Step 4: PnL
+    long_pnl  = long_signal * spread
+    short_pnl = short_signal * spread
+    pnl       = long_pnl + short_pnl
+
+    # Store in results_log
+    results_log["date"].extend(z_test["date"].values)
+    results_log["hour"].extend(X_test["hour"])
+    results_log["year"].extend(X_test["year"])
+    results_log["month"].extend(X_test["month"])
+    results_log["quarter"].extend(X_test["quarter"])
+    results_log["day_of_week"].extend(X_test["day_of_week"])
+    results_log["day_of_month"].extend(X_test["day_of_month"])
+    results_log["day_of_year"].extend(X_test["day_of_year"])
+    results_log["week_of_year"].extend(X_test["week_of_year"])
+    results_log["is_weekend"].extend(X_test["is_weekend"])
+    results_log["is_holiday"].extend(X_test["is_holiday"])
+    
+    # Store first and second stage predictions
+    results_log["first_stage_pred"].extend(pred_class[:, 0])
+    results_log["second_stage_pred"].extend(pred_class[:, 1])
+    results_log["first_stage_proba"].extend(pred_proba[:, 0])
+    results_log["second_stage_proba"].extend(pred_proba[:, 1])
+    
+    # Optional: store actuals separately for both stages
+    results_log["first_stage_actual"].extend(y_test["target_1"].values)
+    results_log["second_stage_actual"].extend(y_test["target_2"].values)
+    
+    results_log["long_pnl"].extend(long_pnl)   
+    results_log["short_pnl"].extend(short_pnl) 
+    results_log["pnl"].extend(pnl)
+
+    return None
+
 def make_trading_report(trading_stats: pd.DataFrame) -> dict:
     report = {}
 

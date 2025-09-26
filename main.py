@@ -1,29 +1,33 @@
-from sklearn.model_selection import TimeSeriesSplit
 from collections import defaultdict
+from sklearn.model_selection import TimeSeriesSplit
 
 import argparse
 import holidays
 import pandas as pd
 
-from saturn import (ClassifierModel, DataPreprocessor, 
-                    store_fold_data, make_trading_report, 
-                    print_trading_report, plot_cummulative_pnl)
+from saturn import (ClassifierModel, 
+                    DataPreprocessor, 
+                    store_fold_data, 
+                    store_fold_data_chain, 
+                    make_trading_report, 
+                    print_trading_report, 
+                    plot_cummulative_pnl)
 
 def main(data_path: str,
+         model,
          use_time_features=True,
-         use_lag_features=True,
-         use_periodic_features=True,
-         use_rolling_features=True,
-         model_type="lightgbm",
-         model_params=None,
-         callback=store_fold_data):
+         use_lag_features=False,
+         use_periodic_features=False,
+         use_rolling_features=False,
+         callback=store_fold_data,
+         target_type="binary"):
     
     raw_data = pd.read_csv(data_path)
     raw_data["date"] = pd.to_datetime(raw_data["date"], utc=True)
     
     de_holidays = holidays.CountryHoliday('DE', years=range(raw_data["date"].dt.year.min(), 
                                                             raw_data["date"].dt.year.max()+1))
-
+    
     if use_rolling_features is True:
         rolling_columns = ["solar", "wind", "load"]
         window_sizes    = [3, 6, 12, 24, 48, 96]
@@ -44,18 +48,20 @@ def main(data_path: str,
                                  use_periodic_features=use_periodic_features, 
                                  use_rolling_features=use_rolling_features,
                                  rolling_columns=rolling_columns,
+                                 drop_cols=["date", "spread", "target"],
                                  lag_columns=lag_columns,
                                  window_sizes=window_sizes,
-                                 lag_sizes=lag_sizes)
-    
+                                 lag_sizes=lag_sizes,
+                                 target_type=target_type)
+
     X, y, z = data_prep.preprocess()
 
     results_log = defaultdict(list)
 
     ts_split = TimeSeriesSplit(n_splits=365, test_size=96)
 
-    spread_model = ClassifierModel(X, y, z, model_type, model_params, 
-                                   ts_split, callback, results_log)
+    spread_model = ClassifierModel(X, y, z, model, ts_split, 
+                                    callback, results_log)
     spread_model.train()
 
     df_out = pd.DataFrame(results_log)
@@ -74,14 +80,21 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     
     parser.add_argument("--data_path", type=str, default="data.csv")
-    parser.add_argument("--model_type", type=str, choices=["xgboost", "lightgbm", "catboost"], default="lightgbm")
+    parser.add_argument("--model_type", type=str, choices=["xgboost", 
+                                                           "lightgbm", 
+                                                           "catboost", 
+                                                           "xgboost_chain", 
+                                                           "lightgbm_chain", 
+                                                           "catboost_chain"], 
+                                                           default="lightgbm")
     
     args = parser.parse_args()
 
     data_path = args.data_path
     model_type = args.model_type
-
+    model_type = "xgboost_chain"
     if model_type == "xgboost":
+       from xgboost import XGBClassifier
        model_params = {
             "objective": "binary:logistic",
             "eval_metric": "auc",
@@ -91,7 +104,14 @@ if __name__ == "__main__":
             "max_delta_step": 1,
             "n_jobs": 4
         }
+       
+       model = XGBClassifier(**model_params)
+
+       callback = store_fold_data
+       target_type = "binary"
+
     elif model_type == "lightgbm":
+        from lightgbm import LGBMClassifier
         model_params = {
             "objective": "binary",
             "metric": "auc",
@@ -101,7 +121,14 @@ if __name__ == "__main__":
             "n_jobs": 4,
             "verbosity": -1
         }
+
+        model = LGBMClassifier(**model_params)
+
+        callback = store_fold_data
+        target_type = "binary"
+
     elif model_type == "catboost":  
+        from catboost import CatBoostClassifier
         model_params = {
             "loss_function": "Logloss",
             "eval_metric": "AUC",
@@ -112,9 +139,75 @@ if __name__ == "__main__":
             "thread_count": 4,
             "verbose": False
         }
-    else:
-        raise ValueError(f"Unsupported model type: {model_type}")
 
-    main(data_path=data_path, model_type=model_type, model_params=model_params)
+        model = CatBoostClassifier(**model_params)
+
+        callback = store_fold_data
+        target_type = "binary"
+
+    elif model_type == "xgboost_chain":
+       from xgboost import XGBClassifier
+       from sklearn.multioutput import ClassifierChain
+
+       model_params = {
+            "objective": "binary:logistic",
+            "eval_metric": "auc",
+            "lambda": 0.8,
+            "alpha": 0.4,
+            "max_depth": 10,
+            "max_delta_step": 1,
+            "n_jobs": 4
+        }
+       
+       base_model = XGBClassifier(**model_params)
+       model      = ClassifierChain(estimator=base_model)
+
+       callback = store_fold_data_chain
+       target_type = "chain"
+       
+    elif model_type == "catboost_chain":
+        from catboost import CatBoostClassifier
+        from sklearn.multioutput import ClassifierChain
+
+        model_params = {
+            "loss_function": "Logloss",
+            "eval_metric": "AUC",
+            "l2_leaf_reg": 3,
+            "depth": 10,
+            "boosting_type": "Plain",
+            "leaf_estimation_iterations": 1,
+            "thread_count": 4,
+            "verbose": False
+        }
+
+        base_model = CatBoostClassifier(**model_params)
+        model      = ClassifierChain(estimator=base_model)
+
+        callback = store_fold_data_chain
+        target_type = "chain"
+
+    elif model_type == "ligthgbm_chain":
+        from lightgbm import LGBMClassifier
+        from sklearn.multioutput import ClassifierChain
+
+        model_params = {
+            "objective": "binary",
+            "metric": "auc",
+            "lambda_l1": 0.8,
+            "lambda_l2": 0.4,
+            "max_depth": 10,
+            "n_jobs": 4,
+            "verbosity": -1
+        }
+
+        base_model = LGBMClassifier(**model_params)
+        model      = ClassifierChain(estimator=base_model)
+
+        callback = store_fold_data_chain
+        target_type = "chain"
+    else:
+        raise ValueError(f"Unsupported model type")
+
+    main(data_path=data_path, model=model, callback=callback, target_type=target_type)
 
 

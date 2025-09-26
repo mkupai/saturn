@@ -1,45 +1,41 @@
 from tqdm import tqdm
+from typing import Protocol
 from collections import defaultdict
-import plotly.graph_objects as go
-import pandas as pd
-import numpy as np
-from sklearn.model_selection import TimeSeriesSplit
 from collections.abc import Callable
+from sklearn.multioutput import ClassifierChain
+from sklearn.model_selection import TimeSeriesSplit
 
 from sklearn.metrics import (accuracy_score, f1_score, precision_score, 
                             recall_score, roc_auc_score, confusion_matrix, 
                             log_loss, roc_curve)
 
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+
+
+class SkLearnLikeModel(Protocol):
+    def fit(X, y) -> None:
+        ...
+    def predict(X): 
+        ...
+    def predict_proba(X): 
+        ...
 
 class ClassifierModel:
     def __init__(self, X: pd.DataFrame, y: pd.DataFrame, z: pd.DataFrame,
-                  model: str, model_params: dict, split: TimeSeriesSplit, 
+                  model: SkLearnLikeModel, split: TimeSeriesSplit, 
                   fold_callback: Callable, collector: defaultdict):
         self.X = X
         self.y = y
         self.z = z
 
-        self.model      = self.instantiate_model(model, model_params)
-        self.model_name = model
-        
-        self.split      = split
+        self.model = model        
+        self.split = split
 
         self.callback  = fold_callback
         self.collector = collector
-
-    def instantiate_model(self, model, model_params):
-        if model == "xgboost":
-            import xgboost as xgb
-            return xgb.XGBClassifier(**model_params)
-        elif model == "lightgbm":
-            import lightgbm as lgb
-            return lgb.LGBMClassifier(**model_params)
-        elif model == "catboost":   
-            import catboost as cb
-            return cb.CatBoostClassifier(**model_params)
-        else:
-            raise ValueError("Unsupported model type. Currently 'xgboost', 'lightgbm' and 'catboost' are supported.")
-        
+    
     def train(self, show_progress=True):
         if show_progress is True:
             split = tqdm(
@@ -68,8 +64,94 @@ class ClassifierModel:
 
     def predict(self, X: pd.DataFrame):
         return self.model.predict(X)
-      
-    def make_report(self, print_report=True, save_path=None):
+    
+    def _make_report_chain(self, print_report=True, save_path=None):
+        y_true_1 = np.array(self.collector["first_stage_actual"])
+        y_pred_1 = np.array(self.collector["first_stage_pred"])
+        y_prob_1 = np.array(self.collector["first_stage_proba"])
+
+        y_true_2 = np.array(self.collector["second_stage_actual"])
+        y_pred_2 = np.array(self.collector["second_stage_pred"])
+        y_prob_2 = np.array(self.collector["second_stage_proba"])
+
+        metrics_stage1 = {
+            "Accuracy": accuracy_score(y_true_1, y_pred_1),
+            "Precision": precision_score(y_true_1, y_pred_1, zero_division=0),
+            "Recall": recall_score(y_true_1, y_pred_1, zero_division=0),
+            "F1": f1_score(y_true_1, y_pred_1, zero_division=0),
+            "LogLoss": log_loss(y_true_1, y_prob_1),
+            "AUC": roc_auc_score(y_true_1, y_prob_1),
+        }
+        conf1 = confusion_matrix(y_true_1, y_pred_1)
+
+        metrics_stage2 = {
+            "Accuracy": accuracy_score(y_true_2, y_pred_2),
+            "Precision": precision_score(y_true_2, y_pred_2, zero_division=0),
+            "Recall": recall_score(y_true_2, y_pred_2, zero_division=0),
+            "F1": f1_score(y_true_2, y_pred_2, zero_division=0),
+            "LogLoss": log_loss(y_true_2, y_prob_2),
+            "AUC": roc_auc_score(y_true_2, y_prob_2),
+        }
+        conf2 = confusion_matrix(y_true_2, y_pred_2)
+
+        mask_correct_stage1 = y_true_1 == y_pred_1
+        if mask_correct_stage1.sum() > 0:
+            cond_metrics_stage2 = {
+                "Accuracy": accuracy_score(y_true_2[mask_correct_stage1], y_pred_2[mask_correct_stage1]),
+                "F1": f1_score(y_true_2[mask_correct_stage1], y_pred_2[mask_correct_stage1], zero_division=0),
+                "Precision": precision_score(y_true_2[mask_correct_stage1], y_pred_2[mask_correct_stage1], zero_division=0),
+                "Recall": recall_score(y_true_2[mask_correct_stage1], y_pred_2[mask_correct_stage1], zero_division=0),
+            }
+        else:
+            cond_metrics_stage2 = {"Accuracy": np.nan, "F1": np.nan, "Precision": np.nan, "Recall": np.nan}
+
+        both_correct = np.logical_and(y_true_1 == y_pred_1, y_true_2 == y_pred_2)
+        subset_acc = both_correct.mean()
+
+        report = "=" * 50
+        report += "\n"
+        report += f"Chain Classification Report for {type(self.model).__name__}:\n"
+
+        report += "=" * 50
+        report += "\n"
+        report += "Stage 1 (Spread big enough?):\n"
+        report += "=" * 50
+        report += "\n"
+        for k, v in metrics_stage1.items():
+            report += f"  {k}: {v:.3f}\n"
+        report += f"  Confusion Matrix:\n{conf1}\n\n"
+        
+        report += "=" * 40
+        report += "\n"
+        report += "Stage 2 (Spread direction):\n"
+        report += "=" * 40
+        report += "\n"
+        for k, v in metrics_stage2.items():
+            report += f"  {k}: {v:.3f}\n"
+        report += f"  Confusion Matrix:\n{conf2}\n"
+
+        report += "=" * 40
+        report += "\n"
+        report += "Conditional Stage 2 (only if Stage 1 correct):\n"
+        report += "=" * 40
+        report += "\n"
+        for k, v in cond_metrics_stage2.items():
+            report += f"  {k}: {v:.3f}\n"
+
+        report += f"Chain-level subset accuracy (both correct): {subset_acc:.3f}\n"
+        report += "=" * 50
+        report += "\n"
+        
+        if print_report:
+            print(report)
+
+        if save_path is None:
+            save_path = "classification_report_chain.txt"
+
+        with open(save_path, "w") as f:
+            f.write(report)
+        
+    def _make_report_binary(self, print_report=True, save_path=None):
         y_pred = self.collector["predictions"]
         y_true = self.collector["actuals"]
         y_prob = self.collector["probabilities"]
@@ -91,12 +173,14 @@ class ClassifierModel:
             "AUC score": auc
         }
 
-        report = f"Classification Report for {self.model_name} model:\n"
+        report = "=" * 40
+        report += f"Classification Report for {self.model.__name__} model:\n"
         for name, value in metrics.items():
             report += f"{name}: {value:.2f}\n"
 
         report += f"confusion_matrix: {conf_matrix}\n" 
-        
+        report += "=" * 40
+
         if print_report:
             print(report)
 
@@ -106,7 +190,13 @@ class ClassifierModel:
         with open(save_path, "w") as f:
             f.write(report)
 
-    def plot_roc_curve(self):
+    def make_report(self, print_report=True, save_path=None):
+        if isinstance(self.model, ClassifierChain):
+            return self._make_report_chain(print_report, save_path)
+        else:
+            return self._make_report_binary(print_report, save_path)
+
+    def _plot_roc_curve_binary(self):
         y_true = self.collector["actuals"]
         y_prob = self.collector["probabilities"]
 
@@ -114,8 +204,6 @@ class ClassifierModel:
         auc_score = roc_auc_score(y_true, y_prob)
 
         fig = go.Figure()
-
-        # ROC curve
         fig.add_trace(go.Scatter(
             x=fpr, 
             y=tpr,
@@ -123,8 +211,6 @@ class ClassifierModel:
             name=f"ROC curve (AUC = {auc_score:.2f})",
             line=dict(color="darkorange", width=3)
         ))
-
-        # Diagonal line
         fig.add_trace(go.Scatter(
             x=[0, 1],
             y=[0, 1],
@@ -132,8 +218,6 @@ class ClassifierModel:
             name="Random Guess",
             line=dict(color="navy", width=2, dash="dash")
         ))
-
-        # Layout
         fig.update_layout(
             title="Receiver Operating Characteristic (ROC) Curve",
             xaxis_title="False Positive Rate",
@@ -142,21 +226,62 @@ class ClassifierModel:
             yaxis=dict(range=[0, 1]),
             template="plotly_white",
             width=700,
-            height=500,
-            legend=dict(
-                x=0.6, y=0.05,
-                bgcolor="rgba(255,255,255,0.7)",
-                bordercolor="LightGray",
-                borderwidth=1
-            )
+            height=500
         )
-
         fig.show()
 
-    def plot_feature_importances(self, top_n=None, sort=True):
-        if not hasattr(self.model, "feature_importances_"):
-            raise AttributeError(f"Model type '{self.model_type}' does not expose feature_importances_.")
+    def _plot_roc_curve_chain(self):
+        fig = go.Figure()
 
+        # First stage
+        fpr1, tpr1, _ = roc_curve(self.collector["first_stage_actual"], self.collector["first_stage_proba"])
+        auc1 = roc_auc_score(self.collector["first_stage_actual"], self.collector["first_stage_proba"])
+        fig.add_trace(go.Scatter(
+            x=fpr1, y=tpr1,
+            mode="lines",
+            name=f"Stage 1 ROC (AUC = {auc1:.2f})",
+            line=dict(color="darkorange", width=3)
+        ))
+
+        # Second stage
+        fpr2, tpr2, _ = roc_curve(self.collector["second_stage_actual"], self.collector["second_stage_proba"])
+        auc2 = roc_auc_score(self.collector["second_stage_actual"], self.collector["second_stage_proba"])
+        fig.add_trace(go.Scatter(
+            x=fpr2, y=tpr2,
+            mode="lines",
+            name=f"Stage 2 ROC (AUC = {auc2:.2f})",
+            line=dict(color="seagreen", width=3)
+        ))
+
+        # Diagonal line
+        fig.add_trace(go.Scatter(
+            x=[0, 1], y=[0, 1],
+            mode="lines",
+            name="Random Guess",
+            line=dict(color="navy", width=2, dash="dash")
+        ))
+
+        fig.update_layout(
+            title="Chain ROC Curves",
+            xaxis_title="False Positive Rate",
+            yaxis_title="True Positive Rate",
+            xaxis=dict(range=[0, 1]),
+            yaxis=dict(range=[0, 1]),
+            template="plotly_white",
+            width=700,
+            height=500
+        )
+        fig.show()
+
+    def plot_roc_curve(self):
+        if isinstance(self.model, ClassifierChain):
+            return self._plot_roc_curve_chain()
+        else:
+            return self._plot_roc_curve_binary()
+
+    def _plot_feature_importances_binary(self, top_n=None, sort=True):
+        if not hasattr(self.model, "feature_importances_"):
+            raise AttributeError(f"Model type '{type(self.model)}' does not expose feature_importances_.")
         importances = self.model.feature_importances_
         names = np.array(self.X.columns)
 
@@ -164,26 +289,54 @@ class ClassifierModel:
             idx = np.argsort(importances)[::-1]
             importances = importances[idx]
             names = names[idx]
-
         if top_n is not None:
             importances = importances[:top_n]
             names = names[:top_n]
 
         fig = go.Figure()
-
-        fig.add_trace(go.Bar(
-            x=names,
-            y=importances,
-            marker=dict(color="steelblue"),
-            name="Importance"
-        ))
-
+        fig.add_trace(go.Bar(x=names, y=importances, marker=dict(color="steelblue")))
         fig.update_layout(
-            title="Feature Importances",
+            title="Feature Importances (Binary)",
             xaxis=dict(title="Features", tickangle=45),
             yaxis=dict(title="Importance"),
             bargap=0.4,
             template="plotly_white"
         )
-
         fig.show()
+
+
+    def _plot_feature_importances_chain(self, top_n=None, sort=True):
+        idx = 1
+        for stage_model in self.model.estimators_:
+            if not hasattr(stage_model, "feature_importances_"):
+                continue
+
+            importances = stage_model.feature_importances_
+            names = np.array(self.X.columns)
+
+            if sort:
+                idx = np.argsort(importances)[::-1]
+                importances = importances[idx]
+                names = names[idx]
+            if top_n is not None:
+                importances = importances[:top_n]
+                names = names[:top_n]
+
+            fig = go.Figure()
+            fig.add_trace(go.Bar(x=names, y=importances, marker=dict(color="steelblue")))
+            fig.update_layout(
+                title=f"Feature Importances Stage – {idx}",
+                xaxis=dict(title="Features", tickangle=45),
+                yaxis=dict(title="Importance"),
+                bargap=0.4,
+                template="plotly_white"
+            )
+            fig.show()
+            
+            idx += 1
+
+    def plot_feature_importances(self, top_n=None, sort=None):
+        if isinstance(self.model, ClassifierChain):
+            return self._plot_feature_importances_chain(top_n, sort)
+        else:
+            return self._plot_feature_importances_binary(top_n, sort)
