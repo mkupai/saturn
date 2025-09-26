@@ -1,14 +1,14 @@
 # saturn
 
-This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) on spread data, generate classification reports, and evaluate trading performance using backtests. It is designed for time series classification problems where features include lagged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
+This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) and chain classifiers on spread data, generate classification reports, and evaluate trading performance using backtests. It is designed for time series classification problems where features include lagged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
 
 ## Features
 - Flexible preprocessing pipeline: add time features (hour, day-of-week, etc.), periodic encodings (sine/cosine of seasonal cycles), lagged features, rolling-window features, holiday calendar integration.  
-- Model support: LightGBM, XGBoost, CatBoost.  
+- Model support: LightGBM, XGBoost, CatBoost, Custom, and ChainClassifier.  
 - Time series cross-validation using TimeSeriesSplit.  
 - Reporting: classification metrics (accuracy, precision, recall, F1, AUC, confusion matrix), ROC curve plotting, and trading backtest reports (PnL, long/short performance).  
 
-The preprocessing pipeline will create a binary classification target (`target`) automatically.
+The preprocessing pipeline will create the classification target automatically.
 
 ## Installation (Poetry)
 
