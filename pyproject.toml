@@ -20,7 +20,7 @@ lightgbm = "^4.6.0"
 catboost = "^1.2.8"
 charset-normalizer = "^3.4.3"
 
-[tool.poetry.dev-dependencies]
+[tool.poetry.group.dev.dependencies]
 pytest = "^7.4"
 
 [build-system]
