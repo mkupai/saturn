@@ -1,4 +1,7 @@
+.vscode/
+data/
 __pycache__/
-*-env/
 *.pyc
-
+*.txt
+*.env
+*.csv
