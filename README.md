@@ -27,7 +27,7 @@ poetry install
 3. Activate the virtual environment:
 
 ```bash
-poetry shell
+poetry env activate
 ```
 
 ## Usage
