@@ -57,4 +57,4 @@ Both XGBoost and a LightGBM models have been trained and evaluated. The results 
 - Hyperparameter tuning with Optuna  
 - Fetch market & system data directly from TSOs APIs  
 - Add support for more models (RandomForest, Neural Nets)  
-- Dockerize for reproducible training  
+- Dockerize + model registry for reproducible training  
