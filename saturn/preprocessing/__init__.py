@@ -4,6 +4,7 @@ from .features import (
     LagFeatures,
     RollingFeatures,
 )
+from .pipeline import PreprocessingPipeline
 from .targets import (
     BinaryTarget,
     ChainTarget,
@@ -28,6 +29,7 @@ __all__ = [
     "MeanThreshold",
     "MedianThreshold",
     "PreparedDataset",
+    "PreprocessingPipeline",
     "QuantileThreshold",
     "RollingFeatures",
     "TargetGenerator",
