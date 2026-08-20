@@ -1,0 +1,231 @@
+import datetime
+
+import numpy as np
+import pandas as pd
+import polars as pl
+import pytest
+
+from saturn.data import DataPreprocessor
+from saturn.preprocessing import (
+    BinaryTarget,
+    CalendarFeatures,
+    ChainTarget,
+    CyclicalTimeFeatures,
+    DataSchema,
+    LagFeatures,
+    MeanThreshold,
+    PreprocessingPipeline,
+    RollingFeatures,
+)
+
+
+def test_pipeline_matches_legacy_features_targets_and_metadata_end_to_end():
+    raw = pd.DataFrame(
+        {
+            "date": pd.to_datetime(
+                [
+                    "2024-01-01 00:00:00",
+                    "2024-01-01 01:00:00",
+                    "2024-01-02 00:00:00",
+                    "2024-04-01 12:00:00",
+                ],
+                utc=True,
+            ),
+            "wind": [10.0, 20.0, 30.0, 40.0],
+            "solar": [0.0, 1.0, 2.0, 3.0],
+            "spread": [-2.0, 0.0, 2.0, 4.0],
+        }
+    )
+    holidays = (datetime.date(2024, 1, 1),)
+    legacy_features, legacy_target, legacy_metadata = DataPreprocessor(
+        raw,
+        holidays=list(holidays),
+    ).preprocess()
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(base_features=("wind", "solar")),
+        feature_generators=(
+            CalendarFeatures(holidays),
+            CyclicalTimeFeatures(),
+        ),
+        target_generator=BinaryTarget(),
+    )
+
+    polars_input = pl.DataFrame(
+        {
+            "date": raw["date"].tolist(),
+            "wind": raw["wind"].to_numpy(),
+            "solar": raw["solar"].to_numpy(),
+            "spread": raw["spread"].to_numpy(),
+        }
+    )
+    dataset = pipeline.prepare(polars_input)
+
+    assert dataset.feature_names[:2] == ("wind", "solar")
+    assert set(dataset.feature_names) == set(legacy_features.columns)
+    for index, name in enumerate(dataset.feature_names):
+        np.testing.assert_allclose(
+            dataset.features[:, index],
+            legacy_features[name].to_numpy(),
+            atol=1e-12,
+        )
+    np.testing.assert_array_equal(dataset.target, legacy_target.to_numpy())
+    assert dataset.metadata.to_dict(as_series=False) == {
+        "date": legacy_metadata["date"].tolist(),
+        "spread": legacy_metadata["spread"].tolist(),
+    }
+
+
+def test_pipeline_composes_lag_and_rolling_features_in_one_plan():
+    frame = pl.DataFrame(
+        {
+            "date": pl.datetime_range(
+                datetime.datetime(2024, 1, 1),
+                datetime.datetime(2024, 1, 1, 5),
+                interval="1h",
+                eager=True,
+            ),
+            "wind": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+            "spread": [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0],
+        }
+    )
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(base_features=("wind",)),
+        feature_generators=(
+            LagFeatures(columns=("wind",), lags=(1,)),
+            RollingFeatures(
+                columns=("wind",),
+                windows=(3,),
+                statistics=("mean", "std"),
+            ),
+        ),
+    )
+
+    plan = pipeline.build_plan(frame.lazy())
+    dataset = pipeline.prepare(frame.lazy())
+
+    assert isinstance(plan, pl.LazyFrame)
+    assert dataset.feature_names == (
+        "wind",
+        "wind_lag_1",
+        "wind_rolling_mean_3",
+        "wind_rolling_std_3",
+    )
+    np.testing.assert_allclose(
+        dataset.features,
+        [
+            [3.0, 2.0, 2.0, 1.0],
+            [4.0, 3.0, 3.0, 1.0],
+            [5.0, 4.0, 4.0, 1.0],
+            [6.0, 5.0, 5.0, 1.0],
+        ],
+    )
+    np.testing.assert_array_equal(dataset.target, [0, 1, 0, 1])
+
+
+def test_pipeline_assembles_a_two_dimensional_chain_target():
+    frame = pl.DataFrame(
+        {
+            "date": pl.date_range(
+                datetime.date(2024, 1, 1),
+                datetime.date(2024, 1, 4),
+                eager=True,
+            ),
+            "wind": [1.0, 2.0, 3.0, 4.0],
+            "spread": [-3.0, -1.0, 1.0, 7.0],
+        }
+    )
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(base_features=("wind",)),
+        target_generator=ChainTarget(MeanThreshold()),
+    )
+
+    dataset = pipeline.prepare(frame)
+
+    assert dataset.target.shape == (4, 2)
+    np.testing.assert_array_equal(
+        dataset.target,
+        [[0, 0], [0, 0], [0, 1], [1, 1]],
+    )
+
+
+def test_pipeline_ignores_extra_columns_and_their_missing_values():
+    frame = pl.DataFrame(
+        {
+            "timestamp": [
+                datetime.datetime(2024, 1, 1),
+                datetime.datetime(2024, 1, 2),
+                datetime.datetime(2024, 1, 3),
+            ],
+            "temperature": [3.0, 4.0, float("nan")],
+            "price_delta": [-1.0, 1.0, 1.0],
+            "unused": [None, "present", "present"],
+        }
+    )
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(
+            timestamp="timestamp",
+            target_source="price_delta",
+            target="label",
+            base_features=("temperature",),
+        )
+    )
+
+    dataset = pipeline.prepare(frame)
+
+    assert dataset.features.shape == (2, 1)
+    assert dataset.feature_names == ("temperature",)
+    np.testing.assert_array_equal(dataset.target, [0, 1])
+    assert dataset.metadata.columns == ["timestamp", "price_delta"]
+
+
+def test_pipeline_reports_columns_required_by_components():
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(base_features=("wind",)),
+        feature_generators=(LagFeatures(columns=("load",), lags=(1,)),),
+    )
+    frame = pl.DataFrame(
+        {
+            "date": [datetime.datetime(2024, 1, 1)],
+            "wind": [1.0],
+            "spread": [1.0],
+        }
+    )
+
+    assert pipeline.required_input_columns == ("date", "spread", "wind", "load")
+    with pytest.raises(ValueError, match=r"Missing required columns: \['load'\]"):
+        pipeline.build_plan(frame)
+
+
+def test_pipeline_rejects_generated_columns_already_present_in_input():
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(base_features=("wind",)),
+        feature_generators=(CalendarFeatures(),),
+    )
+    frame = pl.DataFrame(
+        {
+            "date": [datetime.datetime(2024, 1, 1)],
+            "wind": [1.0],
+            "spread": [1.0],
+            "hour": [99],
+        }
+    )
+
+    with pytest.raises(ValueError, match=r"already exist.*\['hour'\]"):
+        pipeline.build_plan(frame)
+
+
+def test_pipeline_rejects_duplicate_generator_outputs():
+    with pytest.raises(ValueError, match="duplicate"):
+        PreprocessingPipeline(
+            schema=DataSchema(base_features=("wind",)),
+            feature_generators=(CalendarFeatures(), CalendarFeatures()),
+        )
+
+
+def test_pipeline_accepts_only_polars_inputs():
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(base_features=("wind",)),
+    )
+
+    with pytest.raises(TypeError, match="Polars DataFrame or LazyFrame"):
+        pipeline.build_plan(pd.DataFrame())
