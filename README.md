@@ -10,31 +10,25 @@ This repository provides a framework to train machine learning classifiers (Ligh
 
 The preprocessing pipeline will create the classification target automatically.
 
-## Installation (Poetry)
+## Installation (uv)
 
-1. Make sure you have Poetry installed:
-
-```bash
-curl -sSL https://install.python-poetry.org | python3 -
-````
-
-2. Install dependencies from pyproject.toml:
+1. Make sure you have uv installed:
 
 ```bash
-poetry install
+curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-3. Activate the virtual environment:
+2. Install the project and its dependencies:
 
 ```bash
-poetry env activate
+uv sync
 ```
 
 ## Usage
 Run the main script:
 
 ```bash
-poetry run python main.py --data_path data.csv --model_type lightgbm
+uv run python main.py --data_path data.csv --model_type lightgbm
 ```
 
 ## Output
