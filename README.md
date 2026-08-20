@@ -10,25 +10,71 @@ This repository provides a framework to train machine learning classifiers (Ligh
 
 The preprocessing pipeline will create the classification target automatically.
 
-## Installation (uv)
+## Installation
 
-1. Make sure you have uv installed:
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/qmlai/saturn.git
+cd saturn
+```
+
+### 2. Install uv
+
+On macOS and Linux:
 
 ```bash
 curl -LsSf https://astral.sh/uv/install.sh | sh
 ```
 
-2. Install the project and its dependencies:
+On Windows PowerShell:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+See the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/) for Homebrew, WinGet, and other installation methods.
+
+### 3. Install the project
+
+From the repository directory, synchronize the environment:
 
 ```bash
 uv sync
 ```
 
+This installs a compatible Python version when needed, creates a virtual environment at `.venv`, and installs the project with its development dependencies.
+
+### 4. Activate the environment (optional)
+
+You can run project commands with `uv run` without activating the environment. To activate it manually, use:
+
+On macOS and Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+On Windows PowerShell:
+
+```powershell
+.venv\Scripts\Activate.ps1
+```
+
+Run `deactivate` when you want to leave the environment.
+
 ## Usage
-Run the main script:
+
+Run the main script without activating the environment:
 
 ```bash
 uv run python main.py --data_path data.csv --model_type lightgbm
+```
+
+If the environment is already active, run:
+
+```bash
+python main.py --data_path data.csv --model_type lightgbm
 ```
 
 ## Output
