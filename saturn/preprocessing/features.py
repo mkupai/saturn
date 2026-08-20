@@ -7,6 +7,15 @@ import polars as pl
 from .types import DataSchema, _duplicates, _normalize_names
 
 
+def _over_time(expression: pl.Expr, schema: DataSchema) -> pl.Expr:
+    if schema.entities:
+        return expression.over(
+            partition_by=schema.entities,
+            order_by=schema.timestamp,
+        )
+    return expression.over(order_by=schema.timestamp)
+
+
 @dataclass(frozen=True, slots=True)
 class CalendarFeatures:
     """Extract calendar values and holiday flags from the timestamp column."""
@@ -145,13 +154,82 @@ class LagFeatures:
         expressions: list[pl.Expr] = []
         for column in self.columns:
             for lag in self.lags:
-                shifted = pl.col(column).shift(lag)
-                if schema.entities:
-                    shifted = shifted.over(
-                        partition_by=schema.entities,
-                        order_by=schema.timestamp,
-                    )
-                else:
-                    shifted = shifted.over(order_by=schema.timestamp)
+                shifted = _over_time(pl.col(column).shift(lag), schema)
                 expressions.append(shifted.alias(f"{column}_lag_{lag}"))
+        return tuple(expressions)
+
+
+@dataclass(frozen=True, slots=True)
+class RollingFeatures:
+    """Create row-based rolling statistics ordered by timestamp."""
+
+    columns: tuple[str, ...]
+    windows: tuple[int, ...]
+    statistics: tuple[str, ...] = ("mean", "std", "min", "max", "median")
+
+    def __post_init__(self) -> None:
+        columns = _normalize_names(self.columns, "columns")
+        if not columns:
+            raise ValueError("columns must contain at least one column name.")
+
+        windows = tuple(self.windows)
+        invalid_windows = [
+            window
+            for window in windows
+            if isinstance(window, bool)
+            or not isinstance(window, int)
+            or window <= 0
+        ]
+        if invalid_windows:
+            raise ValueError(
+                f"windows must contain positive integers: {invalid_windows!r}."
+            )
+        if not windows:
+            raise ValueError("windows must contain at least one value.")
+        duplicate_windows = _duplicates(windows)
+        if duplicate_windows:
+            raise ValueError(
+                f"windows contains duplicate values: {duplicate_windows!r}."
+            )
+
+        statistics = _normalize_names(self.statistics, "statistics")
+        if not statistics:
+            raise ValueError("statistics must contain at least one value.")
+        supported = {"mean", "std", "min", "max", "median"}
+        unsupported = [name for name in statistics if name not in supported]
+        if unsupported:
+            raise ValueError(f"Unsupported rolling statistics: {unsupported!r}.")
+
+        object.__setattr__(self, "columns", columns)
+        object.__setattr__(self, "windows", windows)
+        object.__setattr__(self, "statistics", statistics)
+
+    def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((schema.timestamp, *schema.entities, *self.columns)))
+
+    def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
+        return tuple(
+            f"{column}_rolling_{statistic}_{window}"
+            for column in self.columns
+            for window in self.windows
+            for statistic in self.statistics
+        )
+
+    def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
+        expressions: list[pl.Expr] = []
+        for column in self.columns:
+            for window in self.windows:
+                values = pl.col(column)
+                rolling = {
+                    "mean": values.rolling_mean(window, min_samples=window),
+                    "std": values.rolling_std(window, min_samples=window, ddof=1),
+                    "min": values.rolling_min(window, min_samples=window),
+                    "max": values.rolling_max(window, min_samples=window),
+                    "median": values.rolling_median(window, min_samples=window),
+                }
+                for statistic in self.statistics:
+                    name = f"{column}_rolling_{statistic}_{window}"
+                    expressions.append(
+                        _over_time(rolling[statistic], schema).alias(name)
+                    )
         return tuple(expressions)

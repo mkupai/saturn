@@ -1,4 +1,9 @@
-from .features import CalendarFeatures, CyclicalTimeFeatures, LagFeatures
+from .features import (
+    CalendarFeatures,
+    CyclicalTimeFeatures,
+    LagFeatures,
+    RollingFeatures,
+)
 from .types import DataSchema, FeatureGenerator, PreparedDataset
 
 __all__ = [
@@ -8,4 +13,5 @@ __all__ = [
     "FeatureGenerator",
     "LagFeatures",
     "PreparedDataset",
+    "RollingFeatures",
 ]
