@@ -178,6 +178,10 @@ class FeatureGenerator(Protocol):
         """Return source columns needed by this generator."""
         ...
 
+    def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
+        """Return the generated column names in deterministic order."""
+        ...
+
     def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
         """Return named expressions to add to the query plan."""
         ...
