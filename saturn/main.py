@@ -79,7 +79,7 @@ def main(data_path: str,
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     
-    parser.add_argument("--data_path", type=str, default="data.csv")
+    parser.add_argument("--data_path", type=str, default="data/data.csv")
     parser.add_argument("--model_type", type=str, choices=["xgboost", 
                                                            "lightgbm", 
                                                            "catboost", 
