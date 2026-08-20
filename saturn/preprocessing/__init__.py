@@ -4,14 +4,33 @@ from .features import (
     LagFeatures,
     RollingFeatures,
 )
-from .types import DataSchema, FeatureGenerator, PreparedDataset
+from .targets import (
+    BinaryTarget,
+    ChainTarget,
+    FixedThreshold,
+    MeanThreshold,
+    MedianThreshold,
+    QuantileThreshold,
+    TernaryTarget,
+    ThresholdStrategy,
+)
+from .types import DataSchema, FeatureGenerator, PreparedDataset, TargetGenerator
 
 __all__ = [
+    "BinaryTarget",
     "CalendarFeatures",
+    "ChainTarget",
     "CyclicalTimeFeatures",
     "DataSchema",
     "FeatureGenerator",
+    "FixedThreshold",
     "LagFeatures",
+    "MeanThreshold",
+    "MedianThreshold",
     "PreparedDataset",
+    "QuantileThreshold",
     "RollingFeatures",
+    "TargetGenerator",
+    "TernaryTarget",
+    "ThresholdStrategy",
 ]
