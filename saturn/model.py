@@ -1,34 +1,44 @@
-from tqdm import tqdm
-from typing import Protocol
 from collections import defaultdict
 from collections.abc import Callable
-from sklearn.multioutput import ClassifierChain
-from sklearn.model_selection import TimeSeriesSplit
+from typing import Protocol
 
+import numpy as np
+import plotly.graph_objects as go
 from sklearn.metrics import (accuracy_score, f1_score, precision_score, 
                             recall_score, roc_auc_score, confusion_matrix, 
                             log_loss, roc_curve)
+from sklearn.multioutput import ClassifierChain
+from sklearn.model_selection import TimeSeriesSplit
+from tqdm import tqdm
 
-import numpy as np
-import pandas as pd
-import plotly.graph_objects as go
+from .preprocessing import PreparedDataset
 
 
 class SkLearnLikeModel(Protocol):
-    def fit(X, y) -> None:
+    def fit(self, X: np.ndarray, y: np.ndarray) -> None:
         ...
-    def predict(X): 
+    def predict(self, X: np.ndarray) -> np.ndarray:
         ...
-    def predict_proba(X): 
+    def predict_proba(self, X: np.ndarray) -> np.ndarray:
         ...
 
+
 class ClassifierModel:
-    def __init__(self, X: pd.DataFrame, y: pd.DataFrame, z: pd.DataFrame,
-                  model: SkLearnLikeModel, split: TimeSeriesSplit, 
-                  fold_callback: Callable, collector: defaultdict):
-        self.X = X
-        self.y = y
-        self.z = z
+    def __init__(
+        self,
+        dataset: PreparedDataset,
+        model: SkLearnLikeModel,
+        split: TimeSeriesSplit,
+        fold_callback: Callable,
+        collector: defaultdict,
+    ):
+        if not isinstance(dataset, PreparedDataset):
+            raise TypeError("dataset must be a PreparedDataset.")
+
+        self.X = dataset.features
+        self.y = dataset.target
+        self.z = dataset.metadata
+        self.feature_names = dataset.feature_names
 
         self.model = model        
         self.split = split
@@ -44,25 +54,32 @@ class ClassifierModel:
                 total=self.split.n_splits,
             )
         else:
-            split = self.split(self.X)
+            split = self.split.split(self.X)
 
         # Train and evaluation loop for the model
         for train_index, test_index in split:
             # Split the data
-            X_train, X_test = self.X.iloc[train_index], self.X.iloc[test_index]
-            y_train, y_test = self.y.iloc[train_index], self.y.iloc[test_index]
+            X_train, X_test = self.X[train_index], self.X[test_index]
+            y_train, y_test = self.y[train_index], self.y[test_index]
 
-            z_test = self.z.iloc[test_index]
+            z_test = self.z[test_index]
 
             # Fit the model
             self.model.fit(X_train, y_train)
 
             # Evaluate the model
-            self.callback(self.collector, self.model, X_test, y_test, z_test)
+            self.callback(
+                self.collector,
+                self.model,
+                X_test,
+                y_test,
+                z_test,
+                self.feature_names,
+            )
 
         return None
 
-    def predict(self, X: pd.DataFrame):
+    def predict(self, X: np.ndarray):
         return self.model.predict(X)
     
     def _make_report_chain(self, print_report=True, save_path=None):
@@ -283,7 +300,7 @@ class ClassifierModel:
         if not hasattr(self.model, "feature_importances_"):
             raise AttributeError(f"Model type '{type(self.model)}' does not expose feature_importances_.")
         importances = self.model.feature_importances_
-        names = np.array(self.X.columns)
+        names = np.array(self.feature_names)
 
         if sort:
             idx = np.argsort(importances)[::-1]
@@ -312,7 +329,7 @@ class ClassifierModel:
                 continue
 
             importances = stage_model.feature_importances_
-            names = np.array(self.X.columns)
+            names = np.array(self.feature_names)
 
             if sort:
                 idx = np.argsort(importances)[::-1]
