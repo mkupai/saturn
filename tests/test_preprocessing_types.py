@@ -109,6 +109,9 @@ def test_feature_generator_protocol_supports_structural_components():
         def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
             return (schema.base_features[0],)
 
+        def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
+            return ("constant",)
+
         def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
             return (pl.lit(1).alias("constant"),)
 
