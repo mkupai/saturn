@@ -188,3 +188,20 @@ class FeatureGenerator(Protocol):
     def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
         """Return named expressions to add to the query plan."""
         ...
+
+
+@runtime_checkable
+class TargetGenerator(Protocol):
+    """Contract for a component that creates one or more target columns."""
+
+    def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
+        """Return source columns needed to create the target."""
+        ...
+
+    def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
+        """Return target column names in deterministic order."""
+        ...
+
+    def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
+        """Return named target expressions to add to the query plan."""
+        ...
