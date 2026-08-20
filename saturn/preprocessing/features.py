@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import polars as pl
 
-from .types import DataSchema
+from .types import DataSchema, _duplicates, _normalize_names
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,4 +99,59 @@ class CyclicalTimeFeatures:
                     angle.cos().alias(f"cos_{name}"),
                 )
             )
+        return tuple(expressions)
+
+
+@dataclass(frozen=True, slots=True)
+class LagFeatures:
+    """Create time-ordered lag expressions, optionally partitioned by entity."""
+
+    columns: tuple[str, ...]
+    lags: tuple[int, ...]
+
+    def __post_init__(self) -> None:
+        columns = _normalize_names(self.columns, "columns")
+        if not columns:
+            raise ValueError("columns must contain at least one column name.")
+
+        lags = tuple(self.lags)
+        invalid = [
+            lag
+            for lag in lags
+            if isinstance(lag, bool) or not isinstance(lag, int) or lag <= 0
+        ]
+        if invalid:
+            raise ValueError(f"lags must contain positive integers: {invalid!r}.")
+        if not lags:
+            raise ValueError("lags must contain at least one value.")
+        duplicates = _duplicates(lags)
+        if duplicates:
+            raise ValueError(f"lags contains duplicate values: {duplicates!r}.")
+
+        object.__setattr__(self, "columns", columns)
+        object.__setattr__(self, "lags", lags)
+
+    def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
+        return tuple(dict.fromkeys((schema.timestamp, *schema.entities, *self.columns)))
+
+    def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
+        return tuple(
+            f"{column}_lag_{lag}"
+            for column in self.columns
+            for lag in self.lags
+        )
+
+    def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
+        expressions: list[pl.Expr] = []
+        for column in self.columns:
+            for lag in self.lags:
+                shifted = pl.col(column).shift(lag)
+                if schema.entities:
+                    shifted = shifted.over(
+                        partition_by=schema.entities,
+                        order_by=schema.timestamp,
+                    )
+                else:
+                    shifted = shifted.over(order_by=schema.timestamp)
+                expressions.append(shifted.alias(f"{column}_lag_{lag}"))
         return tuple(expressions)

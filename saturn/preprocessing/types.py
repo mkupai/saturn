@@ -1,18 +1,21 @@
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Protocol, Self, runtime_checkable
+from typing import Protocol, Self, TypeVar, runtime_checkable
 
 import numpy as np
 import polars as pl
 
 
-def _duplicates(names: Sequence[str]) -> list[str]:
-    seen: set[str] = set()
-    duplicates: list[str] = []
-    for name in names:
-        if name in seen and name not in duplicates:
-            duplicates.append(name)
-        seen.add(name)
+Value = TypeVar("Value", bound=Hashable)
+
+
+def _duplicates(values: Sequence[Value]) -> list[Value]:
+    seen: set[Value] = set()
+    duplicates: list[Value] = []
+    for value in values:
+        if value in seen and value not in duplicates:
+            duplicates.append(value)
+        seen.add(value)
     return duplicates
 
 
