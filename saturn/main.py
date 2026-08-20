@@ -13,7 +13,16 @@ from saturn import (ClassifierModel,
                     make_trading_report, 
                     print_trading_report, 
                     plot_cummulative_pnl)
-from saturn.preprocessing import PreparedDataset
+from saturn.preprocessing import (
+    BinaryTarget,
+    CalendarFeatures,
+    CyclicalTimeFeatures,
+    DataSchema,
+    LagFeatures,
+    PreparedDataset,
+    PreprocessingPipeline,
+    RollingFeatures,
+)
 
 
 def main(data_path: str,
@@ -24,13 +33,7 @@ def main(data_path: str,
          use_rolling_features=False,
          callback=store_fold_data,
          target_type="binary"):
-    
-    raw_data = pd.read_csv(data_path)
-    raw_data["date"] = pd.to_datetime(raw_data["date"], utc=True)
-    
-    de_holidays = holidays.CountryHoliday('DE', years=range(raw_data["date"].dt.year.min(), 
-                                                            raw_data["date"].dt.year.max()+1))
-    
+
     if use_rolling_features is True:
         rolling_columns = ["solar", "wind", "load"]
         window_sizes    = [3, 6, 12, 24, 48, 96]
@@ -44,31 +47,82 @@ def main(data_path: str,
     else:
         lag_columns = None
         lag_sizes   = None
-                 
-    data_prep = DataPreprocessor(raw_data, holidays=list(de_holidays.keys()), 
-                                 use_time_features=use_time_features, 
-                                 use_lag_features=use_lag_features, 
-                                 use_periodic_features=use_periodic_features, 
-                                 use_rolling_features=use_rolling_features,
-                                 rolling_columns=rolling_columns,
-                                 drop_cols=["date", "spread", "target"],
-                                 lag_columns=lag_columns,
-                                 window_sizes=window_sizes,
-                                 lag_sizes=lag_sizes,
-                                 target_type=target_type)
 
-    X, y, z = data_prep.preprocess()
-    dataset = PreparedDataset(
-        features=X.to_numpy(),
-        target=y.to_numpy(),
-        metadata=pl.DataFrame(
-            {
-                "date": z["date"].tolist(),
-                "spread": z["spread"].to_numpy(),
-            }
-        ),
-        feature_names=tuple(X.columns),
-    )
+    if target_type == "binary":
+        raw_data = pl.read_csv(data_path, try_parse_dates=True).with_columns(
+            pl.col("date").dt.replace_time_zone("UTC")
+        )
+        years = raw_data["date"].dt.year()
+        de_holidays = holidays.country_holidays(
+            "DE",
+            years=range(years.min(), years.max() + 1),
+        )
+        generators = []
+        if use_time_features:
+            generators.append(CalendarFeatures(tuple(de_holidays.keys())))
+        if use_periodic_features:
+            generators.append(CyclicalTimeFeatures())
+        if use_rolling_features:
+            generators.append(
+                RollingFeatures(
+                    columns=tuple(rolling_columns),
+                    windows=tuple(window_sizes),
+                )
+            )
+        if use_lag_features:
+            generators.append(
+                LagFeatures(
+                    columns=tuple(lag_columns),
+                    lags=tuple(lag_sizes),
+                )
+            )
+
+        base_features = tuple(
+            column
+            for column in raw_data.columns
+            if column not in {"date", "spread"}
+        )
+        dataset = PreprocessingPipeline(
+            schema=DataSchema(base_features=base_features),
+            feature_generators=tuple(generators),
+            target_generator=BinaryTarget(),
+        ).prepare(raw_data)
+    else:
+        raw_data = pd.read_csv(data_path)
+        raw_data["date"] = pd.to_datetime(raw_data["date"], utc=True)
+        de_holidays = holidays.country_holidays(
+            "DE",
+            years=range(
+                raw_data["date"].dt.year.min(),
+                raw_data["date"].dt.year.max() + 1,
+            ),
+        )
+        data_prep = DataPreprocessor(
+            raw_data,
+            holidays=list(de_holidays.keys()),
+            use_time_features=use_time_features,
+            use_lag_features=use_lag_features,
+            use_periodic_features=use_periodic_features,
+            use_rolling_features=use_rolling_features,
+            rolling_columns=rolling_columns,
+            drop_cols=["date", "spread", "target"],
+            lag_columns=lag_columns,
+            window_sizes=window_sizes,
+            lag_sizes=lag_sizes,
+            target_type=target_type,
+        )
+        X, y, z = data_prep.preprocess()
+        dataset = PreparedDataset(
+            features=X.to_numpy(),
+            target=y.to_numpy(),
+            metadata=pl.DataFrame(
+                {
+                    "date": z["date"].tolist(),
+                    "spread": z["spread"].to_numpy(),
+                }
+            ),
+            feature_names=tuple(X.columns),
+        )
 
     results_log = defaultdict(list)
 
