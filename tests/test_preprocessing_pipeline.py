@@ -134,9 +134,10 @@ def test_pipeline_assembles_a_two_dimensional_chain_target():
             "spread": [-3.0, -1.0, 1.0, 7.0],
         }
     )
+    threshold = MeanThreshold().calculate(frame, "spread")
     pipeline = PreprocessingPipeline(
         schema=DataSchema(base_features=("wind",)),
-        target_generator=ChainTarget(MeanThreshold()),
+        target_generator=ChainTarget(threshold),
     )
 
     dataset = pipeline.prepare(frame)
@@ -145,6 +146,43 @@ def test_pipeline_assembles_a_two_dimensional_chain_target():
     np.testing.assert_array_equal(
         dataset.target,
         [[0, 0], [0, 0], [0, 1], [1, 1]],
+    )
+
+
+def test_chain_threshold_is_calculated_only_from_training_rows():
+    schema = DataSchema(base_features=("wind",))
+    training = pl.DataFrame(
+        {
+            "date": [
+                datetime.datetime(2024, 1, 1),
+                datetime.datetime(2024, 1, 2),
+            ],
+            "wind": [1.0, 2.0],
+            "spread": [-1.0, 1.0],
+        }
+    )
+    validation = pl.DataFrame(
+        {
+            "date": [
+                datetime.datetime(2024, 1, 3),
+                datetime.datetime(2024, 1, 4),
+            ],
+            "wind": [3.0, 4.0],
+            "spread": [2.0, 100.0],
+        }
+    )
+    threshold = MeanThreshold().calculate(training, "spread")
+    pipeline = PreprocessingPipeline(
+        schema=schema,
+        target_generator=ChainTarget(threshold),
+    )
+
+    validation_dataset = pipeline.prepare(validation)
+
+    assert pipeline.target_generator.activation_threshold == 0.0
+    np.testing.assert_array_equal(
+        validation_dataset.target,
+        [[1, 1], [1, 1]],
     )
 
 
