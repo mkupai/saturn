@@ -1,5 +1,5 @@
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from numbers import Real
 from typing import Protocol, runtime_checkable
 
@@ -25,25 +25,76 @@ def _binary_label(condition: pl.Expr) -> pl.Expr:
     )
 
 
-@runtime_checkable
-class ThresholdStrategy(Protocol):
-    """Calculate a scalar threshold from a source column."""
+def _calculate_threshold(
+    data: pl.DataFrame | pl.LazyFrame,
+    source_column: str,
+    expression: pl.Expr,
+) -> float:
+    if isinstance(data, pl.DataFrame):
+        plan = data.lazy()
+    elif isinstance(data, pl.LazyFrame):
+        plan = data
+    else:
+        raise TypeError("data must be a Polars DataFrame or LazyFrame.")
 
-    def expression(self, source_column: str) -> pl.Expr:
-        """Return a literal or aggregate threshold expression."""
+    available = plan.collect_schema().names()
+    if source_column not in available:
+        raise ValueError(
+            f"Missing threshold source column: {source_column!r}. "
+            f"Available columns: {available!r}."
+        )
+
+    threshold = (
+        plan.select(source_column)
+        .drop_nulls()
+        .drop_nans()
+        .select(expression.alias("__threshold"))
+        .collect()
+        .item()
+    )
+    if threshold is None:
+        raise ValueError("Cannot calculate a threshold without finite values.")
+    try:
+        return _finite_number(threshold, "calculated threshold")
+    except (TypeError, ValueError) as error:
+        raise ValueError("The calculated threshold must be finite.") from error
+
+
+@runtime_checkable
+class ThresholdCalculator(Protocol):
+    """Calculate a scalar threshold from reference data."""
+
+    def calculate(
+        self,
+        data: pl.DataFrame | pl.LazyFrame,
+        source_column: str,
+    ) -> float:
+        """Calculate a threshold without retaining mutable state."""
         ...
 
 
 @dataclass(frozen=True, slots=True)
 class MeanThreshold:
-    def expression(self, source_column: str) -> pl.Expr:
-        return pl.col(source_column).mean()
+    def calculate(
+        self,
+        data: pl.DataFrame | pl.LazyFrame,
+        source_column: str,
+    ) -> float:
+        return _calculate_threshold(data, source_column, pl.col(source_column).mean())
 
 
 @dataclass(frozen=True, slots=True)
 class MedianThreshold:
-    def expression(self, source_column: str) -> pl.Expr:
-        return pl.col(source_column).median()
+    def calculate(
+        self,
+        data: pl.DataFrame | pl.LazyFrame,
+        source_column: str,
+    ) -> float:
+        return _calculate_threshold(
+            data,
+            source_column,
+            pl.col(source_column).median(),
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -56,22 +107,19 @@ class QuantileThreshold:
             raise ValueError("quantile must be between 0 and 1.")
         object.__setattr__(self, "quantile", quantile)
 
-    def expression(self, source_column: str) -> pl.Expr:
-        return pl.col(source_column).quantile(
-            self.quantile,
-            interpolation="linear",
+    def calculate(
+        self,
+        data: pl.DataFrame | pl.LazyFrame,
+        source_column: str,
+    ) -> float:
+        return _calculate_threshold(
+            data,
+            source_column,
+            pl.col(source_column).quantile(
+                self.quantile,
+                interpolation="linear",
+            ),
         )
-
-
-@dataclass(frozen=True, slots=True)
-class FixedThreshold:
-    value: float
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "value", _finite_number(self.value, "value"))
-
-    def expression(self, source_column: str) -> pl.Expr:
-        return pl.lit(self.value)
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,14 +183,15 @@ class TernaryTarget:
 class ChainTarget:
     """Create activation and direction labels for a two-stage classifier."""
 
-    activation_threshold: ThresholdStrategy = field(default_factory=MeanThreshold)
+    activation_threshold: float
     direction_threshold: float = 0.0
 
     def __post_init__(self) -> None:
-        if not isinstance(self.activation_threshold, ThresholdStrategy):
-            raise TypeError(
-                "activation_threshold must implement ThresholdStrategy."
-            )
+        object.__setattr__(
+            self,
+            "activation_threshold",
+            _finite_number(self.activation_threshold, "activation_threshold"),
+        )
         object.__setattr__(
             self,
             "direction_threshold",
@@ -157,9 +206,7 @@ class ChainTarget:
 
     def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
         source = pl.col(schema.target_source)
-        activation = _binary_label(
-            source > self.activation_threshold.expression(schema.target_source)
-        )
+        activation = _binary_label(source > self.activation_threshold)
         direction = _binary_label(source > self.direction_threshold)
         first_stage, second_stage = self.output_columns(schema)
         return (

@@ -8,12 +8,11 @@ from .pipeline import PreprocessingPipeline
 from .targets import (
     BinaryTarget,
     ChainTarget,
-    FixedThreshold,
     MeanThreshold,
     MedianThreshold,
     QuantileThreshold,
     TernaryTarget,
-    ThresholdStrategy,
+    ThresholdCalculator,
 )
 from .types import DataSchema, FeatureGenerator, PreparedDataset, TargetGenerator
 
@@ -24,7 +23,6 @@ __all__ = [
     "CyclicalTimeFeatures",
     "DataSchema",
     "FeatureGenerator",
-    "FixedThreshold",
     "LagFeatures",
     "MeanThreshold",
     "MedianThreshold",
@@ -34,5 +32,5 @@ __all__ = [
     "RollingFeatures",
     "TargetGenerator",
     "TernaryTarget",
-    "ThresholdStrategy",
+    "ThresholdCalculator",
 ]
