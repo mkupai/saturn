@@ -1,9 +1,10 @@
-from collections import defaultdict
-from sklearn.model_selection import TimeSeriesSplit
-
 import argparse
+from collections import defaultdict
+
 import holidays
 import pandas as pd
+import polars as pl
+from sklearn.model_selection import TimeSeriesSplit
 
 from saturn import (ClassifierModel, 
                     DataPreprocessor, 
@@ -12,6 +13,8 @@ from saturn import (ClassifierModel,
                     make_trading_report, 
                     print_trading_report, 
                     plot_cummulative_pnl)
+from saturn.preprocessing import PreparedDataset
+
 
 def main(data_path: str,
          model,
@@ -55,13 +58,29 @@ def main(data_path: str,
                                  target_type=target_type)
 
     X, y, z = data_prep.preprocess()
+    dataset = PreparedDataset(
+        features=X.to_numpy(),
+        target=y.to_numpy(),
+        metadata=pl.DataFrame(
+            {
+                "date": z["date"].tolist(),
+                "spread": z["spread"].to_numpy(),
+            }
+        ),
+        feature_names=tuple(X.columns),
+    )
 
     results_log = defaultdict(list)
 
     ts_split = TimeSeriesSplit(n_splits=365, test_size=96)
 
-    spread_model = ClassifierModel(X, y, z, model, ts_split, 
-                                    callback, results_log)
+    spread_model = ClassifierModel(
+        dataset,
+        model,
+        ts_split,
+        callback,
+        results_log,
+    )
     spread_model.train()
 
     df_out = pd.DataFrame(results_log)
@@ -209,5 +228,3 @@ if __name__ == "__main__":
         raise ValueError(f"Unsupported model type")
 
     main(data_path=data_path, model=model, callback=callback, target_type=target_type)
-
-
