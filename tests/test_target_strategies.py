@@ -10,13 +10,12 @@ from saturn.preprocessing import (
     BinaryTarget,
     ChainTarget,
     DataSchema,
-    FixedThreshold,
     MeanThreshold,
     MedianThreshold,
     QuantileThreshold,
     TargetGenerator,
     TernaryTarget,
-    ThresholdStrategy,
+    ThresholdCalculator,
 )
 
 
@@ -66,7 +65,7 @@ def test_scalar_targets_match_the_characterized_pandas_output(generator, target_
         (MeanThreshold(), "mean", None),
         (MedianThreshold(), "median", None),
         (QuantileThreshold(0.25), "quantile", 0.25),
-        (FixedThreshold(1.0), "custom", 1.0),
+        (None, "custom", 1.0),
     ],
 )
 def test_chain_threshold_strategies_match_the_characterized_pandas_output(
@@ -91,7 +90,12 @@ def test_chain_threshold_strategies_match_the_characterized_pandas_output(
         threshold_value=threshold_value,
     ).preprocess()
 
-    generated = _generate(values, ChainTarget(strategy))
+    threshold = (
+        threshold_value
+        if strategy is None
+        else strategy.calculate(pl.DataFrame({"spread": values}), "spread")
+    )
+    generated = _generate(values, ChainTarget(threshold))
 
     np.testing.assert_array_equal(
         generated.select("target_1", "target_2").to_numpy(),
@@ -106,10 +110,10 @@ def test_target_strategies_use_configured_schema_names():
         target="label",
     )
     scalar = BinaryTarget()
-    chain = ChainTarget(FixedThreshold(0.5))
+    chain = ChainTarget(0.5)
 
     assert isinstance(scalar, TargetGenerator)
-    assert isinstance(chain.activation_threshold, ThresholdStrategy)
+    assert isinstance(MeanThreshold(), ThresholdCalculator)
     assert scalar.required_columns(schema) == ("price_delta",)
     assert scalar.output_columns(schema) == ("label",)
     assert chain.output_columns(schema) == ("label_1", "label_2")
@@ -126,7 +130,7 @@ def test_target_strategies_use_configured_schema_names():
         lambda: TernaryTarget(0.01, -0.01),
         lambda: QuantileThreshold(-0.1),
         lambda: QuantileThreshold(1.1),
-        lambda: FixedThreshold(float("inf")),
+        lambda: ChainTarget(float("inf")),
     ],
 )
 def test_target_strategies_reject_invalid_thresholds(factory):
@@ -134,6 +138,8 @@ def test_target_strategies_reject_invalid_thresholds(factory):
         factory()
 
 
-def test_chain_target_rejects_an_invalid_threshold_strategy():
-    with pytest.raises(TypeError, match="ThresholdStrategy"):
-        ChainTarget(activation_threshold=object())
+def test_threshold_calculator_rejects_an_empty_source():
+    training = pl.DataFrame({"spread": [None, None]}, schema={"spread": pl.Float64})
+
+    with pytest.raises(ValueError, match="without finite values"):
+        MeanThreshold().calculate(training, "spread")
