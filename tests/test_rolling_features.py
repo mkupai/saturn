@@ -1,37 +1,18 @@
 import datetime
 
 import numpy as np
-import pandas as pd
 import polars as pl
 import pytest
 
-from saturn.data import DataPreprocessor
 from saturn.preprocessing import DataSchema, RollingFeatures
 
 
-def test_polars_rolling_features_match_the_characterized_pandas_output():
+def test_rolling_features_calculate_each_configured_statistic():
     timestamps = [
         datetime.datetime(2024, 1, day, tzinfo=datetime.UTC)
         for day in range(1, 8)
     ]
     values = [1.0, 4.0, 2.0, 8.0, 5.0, 9.0, 3.0]
-    raw = pd.DataFrame(
-        {
-            "date": pd.to_datetime(timestamps),
-            "wind": values,
-            "spread": [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0],
-        }
-    )
-    legacy_features, _, _ = DataPreprocessor(
-        raw,
-        holidays=[],
-        use_time_features=False,
-        use_periodic_features=False,
-        use_rolling_features=True,
-        rolling_columns=["wind"],
-        window_sizes=[3, 4],
-    ).preprocess()
-
     schema = DataSchema(base_features=("wind",))
     generator = RollingFeatures(columns=["wind"], windows=[3, 4])
     generated = (
@@ -39,7 +20,7 @@ def test_polars_rolling_features_match_the_characterized_pandas_output():
             {
                 "date": timestamps,
                 "wind": values,
-                "spread": raw["spread"].tolist(),
+                "spread": [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0, -1.0],
             }
         )
         .lazy()
@@ -48,11 +29,20 @@ def test_polars_rolling_features_match_the_characterized_pandas_output():
         .collect()
     )
 
-    for name in generator.output_columns(schema):
-        np.testing.assert_allclose(
-            generated[name].to_numpy(),
-            legacy_features[name].to_numpy(),
-        )
+    expected = {
+        "wind_rolling_mean_3": [14 / 3, 5.0, 22 / 3, 17 / 3],
+        "wind_rolling_std_3": np.sqrt([28 / 3, 9.0, 13 / 3, 28 / 3]),
+        "wind_rolling_min_3": [2.0, 2.0, 5.0, 3.0],
+        "wind_rolling_max_3": [8.0, 8.0, 9.0, 9.0],
+        "wind_rolling_median_3": [4.0, 5.0, 8.0, 5.0],
+        "wind_rolling_mean_4": [3.75, 4.75, 6.0, 6.25],
+        "wind_rolling_std_4": np.sqrt([115 / 12, 6.25, 10.0, 91 / 12]),
+        "wind_rolling_min_4": [1.0, 2.0, 2.0, 3.0],
+        "wind_rolling_max_4": [8.0, 8.0, 9.0, 9.0],
+        "wind_rolling_median_4": [3.0, 4.5, 6.5, 6.5],
+    }
+    for name, values in expected.items():
+        np.testing.assert_allclose(generated[name].to_numpy(), values)
 
 
 def test_rolling_features_require_a_complete_window():

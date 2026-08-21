@@ -1,15 +1,13 @@
 import datetime
 
 import numpy as np
-import pandas as pd
 import polars as pl
 import pytest
 
-from saturn.data import DataPreprocessor
 from saturn.preprocessing import CalendarFeatures, CyclicalTimeFeatures, DataSchema
 
 
-def test_polars_calendar_features_match_the_characterized_pandas_output():
+def test_calendar_and_cyclical_features_have_expected_values():
     timestamps = [
         datetime.datetime(2024, 1, 1, 0, 0, tzinfo=datetime.UTC),
         datetime.datetime(2024, 1, 1, 1, 0, tzinfo=datetime.UTC),
@@ -18,15 +16,6 @@ def test_polars_calendar_features_match_the_characterized_pandas_output():
         datetime.datetime(2024, 12, 31, 23, 0, tzinfo=datetime.UTC),
     ]
     holidays = [datetime.date(2024, 1, 1)]
-    raw = pd.DataFrame(
-        {
-            "date": pd.to_datetime(timestamps),
-            "wind": [1.0, 2.0, 3.0, 4.0, 5.0],
-            "spread": [-1.0, 1.0, -1.0, 1.0, -1.0],
-        }
-    )
-    legacy_features, _, _ = DataPreprocessor(raw, holidays=holidays).preprocess()
-
     schema = DataSchema(base_features=("wind",))
     calendar = CalendarFeatures(holidays=holidays)
     cyclical = CyclicalTimeFeatures()
@@ -39,10 +28,34 @@ def test_polars_calendar_features_match_the_characterized_pandas_output():
 
     expected_names = (*calendar.output_columns(schema), *cyclical.output_columns(schema))
     assert tuple(generated.columns[1:]) == expected_names
-    for name in expected_names:
+    assert generated.select(calendar.output_columns(schema)).to_dict(as_series=False) == {
+        "hour": [0, 1, 12, 12, 23],
+        "year": [2024, 2024, 2024, 2024, 2024],
+        "month": [1, 1, 1, 4, 12],
+        "quarter": [1, 1, 1, 2, 4],
+        "day_of_week": [0, 0, 5, 0, 1],
+        "day_of_month": [1, 1, 6, 1, 31],
+        "day_of_year": [1, 1, 6, 92, 366],
+        "week_of_year": [1, 1, 1, 14, 1],
+        "is_weekend": [0, 0, 1, 0, 0],
+        "is_holiday": [1, 1, 0, 0, 0],
+    }
+    cycles = {
+        "hour": ([0, 1, 12, 12, 23], 24),
+        "day": ([1, 1, 6, 92, 366], 365),
+        "month": ([1, 1, 1, 4, 12], 12),
+        "quarter": ([1, 1, 1, 2, 4], 4),
+    }
+    for name, (values, period) in cycles.items():
+        angles = np.asarray(values) * (2 * np.pi / period)
         np.testing.assert_allclose(
-            generated[name].to_numpy(),
-            legacy_features[name].to_numpy(),
+            generated[f"sin_{name}"].to_numpy(),
+            np.sin(angles),
+            atol=1e-12,
+        )
+        np.testing.assert_allclose(
+            generated[f"cos_{name}"].to_numpy(),
+            np.cos(angles),
             atol=1e-12,
         )
 

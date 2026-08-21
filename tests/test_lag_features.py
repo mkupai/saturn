@@ -1,46 +1,25 @@
 import datetime
 
-import numpy as np
-import pandas as pd
 import polars as pl
 import pytest
 
-from saturn.data import DataPreprocessor
 from saturn.preprocessing import DataSchema, LagFeatures
 
 
-def test_polars_lag_features_match_the_characterized_pandas_output():
+def test_lag_features_shift_each_column_by_the_configured_rows():
     timestamps = [
         datetime.datetime(2024, 1, day, tzinfo=datetime.UTC)
         for day in range(1, 7)
     ]
-    raw = pd.DataFrame(
-        {
-            "date": pd.to_datetime(timestamps),
-            "wind": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
-            "load": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
-            "spread": [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0],
-        }
-    )
-    legacy_features, _, _ = DataPreprocessor(
-        raw,
-        holidays=[],
-        use_time_features=False,
-        use_periodic_features=False,
-        use_lag_features=True,
-        lag_columns=["wind", "load"],
-        lag_sizes=[1, 3],
-    ).preprocess()
-
     schema = DataSchema(base_features=("wind", "load"))
     generator = LagFeatures(columns=["wind", "load"], lags=[1, 3])
     generated = (
         pl.DataFrame(
             {
                 "date": timestamps,
-                "wind": raw["wind"].tolist(),
-                "load": raw["load"].tolist(),
-                "spread": raw["spread"].tolist(),
+                "wind": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                "load": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+                "spread": [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0],
             }
         )
         .lazy()
@@ -55,11 +34,14 @@ def test_polars_lag_features_match_the_characterized_pandas_output():
         "load_lag_1",
         "load_lag_3",
     )
-    for name in generator.output_columns(schema):
-        np.testing.assert_allclose(
-            generated[name].to_numpy(),
-            legacy_features[name].to_numpy(),
-        )
+    assert generated.select(generator.output_columns(schema)).to_dict(
+        as_series=False
+    ) == {
+        "wind_lag_1": [3.0, 4.0, 5.0],
+        "wind_lag_3": [1.0, 2.0, 3.0],
+        "load_lag_1": [30.0, 40.0, 50.0],
+        "load_lag_3": [10.0, 20.0, 30.0],
+    }
 
 
 def test_lags_are_time_ordered_and_partitioned_by_entity():
