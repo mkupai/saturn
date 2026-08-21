@@ -16,9 +16,11 @@ from saturn import (ClassifierModel,
 from saturn.preprocessing import (
     BinaryTarget,
     CalendarFeatures,
+    ChainTarget,
     CyclicalTimeFeatures,
     DataSchema,
     LagFeatures,
+    MeanThreshold,
     PreparedDataset,
     PreprocessingPipeline,
     RollingFeatures,
@@ -48,7 +50,7 @@ def main(data_path: str,
         lag_columns = None
         lag_sizes   = None
 
-    if target_type == "binary":
+    if target_type in {"binary", "chain"}:
         raw_data = pl.read_csv(data_path, try_parse_dates=True).with_columns(
             pl.col("date").dt.replace_time_zone("UTC")
         )
@@ -82,10 +84,16 @@ def main(data_path: str,
             for column in raw_data.columns
             if column not in {"date", "spread"}
         )
+        if target_type == "chain":
+            threshold = MeanThreshold().calculate(raw_data, "spread")
+            target_generator = ChainTarget(threshold)
+        else:
+            target_generator = BinaryTarget()
+
         dataset = PreprocessingPipeline(
             schema=DataSchema(base_features=base_features),
             feature_generators=tuple(generators),
-            target_generator=BinaryTarget(),
+            target_generator=target_generator,
         ).prepare(raw_data)
     else:
         raw_data = pd.read_csv(data_path)
