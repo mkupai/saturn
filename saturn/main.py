@@ -6,12 +6,14 @@ import pandas as pd
 import polars as pl
 from sklearn.model_selection import TimeSeriesSplit
 
-from saturn import (ClassificationReporter,
-                    ClassifierModel,
+from saturn import (ClassifierModel,
                     store_fold_data, 
                     store_fold_data_chain, 
                     store_fold_data_ternary,
+                    make_classification_report,
                     make_trading_report, 
+                    plot_feature_importances,
+                    plot_roc_curve,
                     print_trading_report, 
                     plot_cummulative_pnl)
 from saturn.preprocessing import (
@@ -123,16 +125,11 @@ def main(data_path: str,
     spread_model.train()
 
     df_out = pd.DataFrame(results_log)
-    classification_reporter = ClassificationReporter(
-        model,
-        results_log,
-        dataset.feature_names,
-    )
     
     # Classifier report and plots
-    classification_reporter.make_report()
-    classification_reporter.plot_roc_curve()
-    classification_reporter.plot_feature_importances()
+    make_classification_report(model, results_log)
+    plot_roc_curve(model, results_log)
+    plot_feature_importances(model, dataset.feature_names)
 
     # Trading report and plots
     report = make_trading_report(df_out)
