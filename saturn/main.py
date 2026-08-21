@@ -10,6 +10,7 @@ from saturn import (ClassifierModel,
                     DataPreprocessor, 
                     store_fold_data, 
                     store_fold_data_chain, 
+                    store_fold_data_ternary,
                     make_trading_report, 
                     print_trading_report, 
                     plot_cummulative_pnl)
@@ -33,8 +34,16 @@ def main(data_path: str,
          use_lag_features=False,
          use_periodic_features=False,
          use_rolling_features=False,
-         callback=store_fold_data,
+         callback=None,
          target_type="binary"):
+
+    if callback is None:
+        if target_type == "chain":
+            callback = store_fold_data_chain
+        elif target_type == "ternary":
+            callback = store_fold_data_ternary
+        else:
+            callback = store_fold_data
 
     if use_rolling_features is True:
         rolling_columns = ["solar", "wind", "load"]
