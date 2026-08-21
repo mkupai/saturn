@@ -16,14 +16,19 @@ class RecordingTrainer:
     def train(self):
         return None
 
+
+class RecordingReporter:
+    def __init__(self, model, collector, feature_names):
+        pass
+
     def make_report(self):
-        return None
+        pass
 
     def plot_roc_curve(self):
-        return None
+        pass
 
     def plot_feature_importances(self):
-        return None
+        pass
 
 
 def test_binary_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monkeypatch):
@@ -37,6 +42,7 @@ def test_binary_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monke
     )
 
     monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
+    monkeypatch.setattr(main_module, "ClassificationReporter", RecordingReporter)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
     monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
@@ -62,6 +68,7 @@ def test_chain_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monkey
     )
 
     monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
+    monkeypatch.setattr(main_module, "ClassificationReporter", RecordingReporter)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
     monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
@@ -90,6 +97,7 @@ def test_ternary_main_path_uses_polars_and_the_ternary_callback(tmp_path, monkey
     )
 
     monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
+    monkeypatch.setattr(main_module, "ClassificationReporter", RecordingReporter)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
     monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)

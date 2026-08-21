@@ -10,6 +10,7 @@ from sklearn.model_selection import TimeSeriesSplit
 from saturn.model import ClassifierModel
 from saturn.preprocessing import PreparedDataset
 from saturn.report import (
+    ClassificationReporter,
     store_fold_data,
     store_fold_data_chain,
     store_fold_data_ternary,
@@ -209,21 +210,6 @@ def test_ternary_callback_uses_named_classes_for_short_and_long_signals():
 
 def test_ternary_model_uses_multiclass_report_and_roc(tmp_path, monkeypatch):
     target = np.array([-1, 0, 1, -1, 0, 1])
-    dataset = PreparedDataset(
-        features=np.arange(6, dtype=float).reshape(6, 1),
-        target=target,
-        metadata=pl.DataFrame(
-            {
-                "date": pl.date_range(
-                    start=datetime.date(2024, 1, 1),
-                    end=datetime.date(2024, 1, 6),
-                    eager=True,
-                ),
-                "spread": [-2.0, 0.0, 2.0, -1.0, 0.0, 1.0],
-            }
-        ),
-        feature_names=("wind",),
-    )
     collector = defaultdict(list)
     collector.update(
         {
@@ -234,19 +220,17 @@ def test_ternary_model_uses_multiclass_report_and_roc(tmp_path, monkeypatch):
             "long_probabilities": [0.1, 0.1, 0.8, 0.1, 0.2, 0.7],
         }
     )
-    trainer = ClassifierModel(
-        dataset,
+    reporter = ClassificationReporter(
         TernaryPredictionModel(),
-        TimeSeriesSplit(n_splits=2),
-        store_fold_data_ternary,
         collector,
+        ("wind",),
     )
     report_path = tmp_path / "ternary_report.txt"
     shown_figures = []
     monkeypatch.setattr(go.Figure, "show", lambda figure: shown_figures.append(figure))
 
-    trainer.make_report(print_report=False, save_path=report_path)
-    trainer.plot_roc_curve()
+    reporter.make_report(print_report=False, save_path=report_path)
+    reporter.plot_roc_curve()
 
     report = report_path.read_text()
     assert "Ternary Classification Report" in report
