@@ -1,8 +1,8 @@
 import numpy as np
 
 import saturn.main as main_module
+from saturn.callbacks import store_fold_data_ternary
 from saturn.preprocessing import PreparedDataset
-from saturn.report import store_fold_data_ternary
 
 
 class RecordingTrainer:
@@ -14,15 +14,6 @@ class RecordingTrainer:
         type(self).callback = callback
 
     def train(self):
-        return None
-
-    def make_report(self):
-        return None
-
-    def plot_roc_curve(self):
-        return None
-
-    def plot_feature_importances(self):
         return None
 
 
@@ -37,6 +28,9 @@ def test_binary_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monke
     )
 
     monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
+    monkeypatch.setattr(main_module, "make_classification_report", lambda *args: None)
+    monkeypatch.setattr(main_module, "plot_roc_curve", lambda *args: None)
+    monkeypatch.setattr(main_module, "plot_feature_importances", lambda *args: None)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
     monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
@@ -62,6 +56,9 @@ def test_chain_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monkey
     )
 
     monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
+    monkeypatch.setattr(main_module, "make_classification_report", lambda *args: None)
+    monkeypatch.setattr(main_module, "plot_roc_curve", lambda *args: None)
+    monkeypatch.setattr(main_module, "plot_feature_importances", lambda *args: None)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
     monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
@@ -90,6 +87,9 @@ def test_ternary_main_path_uses_polars_and_the_ternary_callback(tmp_path, monkey
     )
 
     monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
+    monkeypatch.setattr(main_module, "make_classification_report", lambda *args: None)
+    monkeypatch.setattr(main_module, "plot_roc_curve", lambda *args: None)
+    monkeypatch.setattr(main_module, "plot_feature_importances", lambda *args: None)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
     monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
