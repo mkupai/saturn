@@ -87,7 +87,7 @@ Both XGBoost and a LightGBM models have been trained and evaluated. The results 
 
 
 ## Extending
-- Modify DataPreprocessor to add/remove features.
+- Compose preprocessing features in `PreprocessingPipeline`.
 - Adjust hyperparameters in main.py.
 - Add new model wrappers in model.py.
 - Extend reporting in report.py for custom trading KPIs.
