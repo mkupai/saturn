@@ -1,11 +1,9 @@
 import datetime
 
 import numpy as np
-import pandas as pd
 import polars as pl
 import pytest
 
-from saturn.data import DataPreprocessor
 from saturn.preprocessing import (
     BinaryTarget,
     CalendarFeatures,
@@ -19,28 +17,22 @@ from saturn.preprocessing import (
 )
 
 
-def test_pipeline_matches_legacy_features_targets_and_metadata_end_to_end():
-    raw = pd.DataFrame(
+def test_pipeline_assembles_features_targets_and_metadata_end_to_end():
+    timestamps = [
+        datetime.datetime(2024, 1, 1, 0, tzinfo=datetime.UTC),
+        datetime.datetime(2024, 1, 1, 1, tzinfo=datetime.UTC),
+        datetime.datetime(2024, 1, 2, 0, tzinfo=datetime.UTC),
+        datetime.datetime(2024, 4, 1, 12, tzinfo=datetime.UTC),
+    ]
+    frame = pl.DataFrame(
         {
-            "date": pd.to_datetime(
-                [
-                    "2024-01-01 00:00:00",
-                    "2024-01-01 01:00:00",
-                    "2024-01-02 00:00:00",
-                    "2024-04-01 12:00:00",
-                ],
-                utc=True,
-            ),
+            "date": timestamps,
             "wind": [10.0, 20.0, 30.0, 40.0],
             "solar": [0.0, 1.0, 2.0, 3.0],
             "spread": [-2.0, 0.0, 2.0, 4.0],
         }
     )
     holidays = (datetime.date(2024, 1, 1),)
-    legacy_features, legacy_target, legacy_metadata = DataPreprocessor(
-        raw,
-        holidays=list(holidays),
-    ).preprocess()
     pipeline = PreprocessingPipeline(
         schema=DataSchema(base_features=("wind", "solar")),
         feature_generators=(
@@ -50,28 +42,32 @@ def test_pipeline_matches_legacy_features_targets_and_metadata_end_to_end():
         target_generator=BinaryTarget(),
     )
 
-    polars_input = pl.DataFrame(
-        {
-            "date": raw["date"].tolist(),
-            "wind": raw["wind"].to_numpy(),
-            "solar": raw["solar"].to_numpy(),
-            "spread": raw["spread"].to_numpy(),
-        }
-    )
-    dataset = pipeline.prepare(polars_input)
+    dataset = pipeline.prepare(frame)
 
     assert dataset.feature_names[:2] == ("wind", "solar")
-    assert set(dataset.feature_names) == set(legacy_features.columns)
-    for index, name in enumerate(dataset.feature_names):
-        np.testing.assert_allclose(
-            dataset.features[:, index],
-            legacy_features[name].to_numpy(),
-            atol=1e-12,
-        )
-    np.testing.assert_array_equal(dataset.target, legacy_target.to_numpy())
+    assert dataset.feature_names[2:] == (
+        *CalendarFeatures().output_columns(pipeline.schema),
+        *CyclicalTimeFeatures().output_columns(pipeline.schema),
+    )
+    np.testing.assert_array_equal(dataset.features[:, 0], [10.0, 20.0, 30.0, 40.0])
+    np.testing.assert_array_equal(dataset.features[:, 1], [0.0, 1.0, 2.0, 3.0])
+    np.testing.assert_array_equal(
+        dataset.features[:, dataset.feature_names.index("hour")],
+        [0, 1, 0, 12],
+    )
+    np.testing.assert_array_equal(
+        dataset.features[:, dataset.feature_names.index("is_holiday")],
+        [1, 1, 0, 0],
+    )
+    np.testing.assert_allclose(
+        dataset.features[:, dataset.feature_names.index("sin_hour")],
+        [0.0, np.sin(np.pi / 12), 0.0, 0.0],
+        atol=1e-12,
+    )
+    np.testing.assert_array_equal(dataset.target, [0, 0, 1, 1])
     assert dataset.metadata.to_dict(as_series=False) == {
-        "date": legacy_metadata["date"].tolist(),
-        "spread": legacy_metadata["spread"].tolist(),
+        "date": timestamps,
+        "spread": [-2.0, 0.0, 2.0, 4.0],
     }
 
 
@@ -266,4 +262,4 @@ def test_pipeline_accepts_only_polars_inputs():
     )
 
     with pytest.raises(TypeError, match="Polars DataFrame or LazyFrame"):
-        pipeline.build_plan(pd.DataFrame())
+        pipeline.build_plan({})

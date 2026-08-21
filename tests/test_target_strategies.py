@@ -1,11 +1,9 @@
 import datetime
 
 import numpy as np
-import pandas as pd
 import polars as pl
 import pytest
 
-from saturn.data import DataPreprocessor
 from saturn.preprocessing import (
     BinaryTarget,
     ChainTarget,
@@ -32,64 +30,34 @@ def _generate(values, generator, schema=DataSchema()):
 
 
 @pytest.mark.parametrize(
-    ("generator", "target_type"),
+    ("generator", "expected"),
     [
-        (BinaryTarget(), "binary"),
-        (TernaryTarget(), "ternary"),
+        (BinaryTarget(), [0, 0, 0, 1, 1]),
+        (TernaryTarget(), [-1, 0, 0, 0, 1]),
     ],
 )
-def test_scalar_targets_match_the_characterized_pandas_output(generator, target_type):
+def test_scalar_targets_apply_the_expected_thresholds(generator, expected):
     values = [-0.02, -0.01, 0.0, 0.01, 0.02]
-    raw = pd.DataFrame(
-        {
-            "date": pd.date_range("2024-01-01", periods=5, freq="h"),
-            "spread": values,
-        }
-    )
-    _, legacy_target, _ = DataPreprocessor(
-        raw,
-        holidays=[],
-        use_time_features=False,
-        use_periodic_features=False,
-        target_type=target_type,
-    ).preprocess()
-
     generated = _generate(values, generator)
 
-    np.testing.assert_array_equal(generated["target"].to_numpy(), legacy_target)
+    np.testing.assert_array_equal(generated["target"].to_numpy(), expected)
 
 
 @pytest.mark.parametrize(
-    ("strategy", "threshold_type", "threshold_value"),
+    ("strategy", "threshold_value", "expected_activation"),
     [
-        (MeanThreshold(), "mean", None),
-        (MedianThreshold(), "median", None),
-        (QuantileThreshold(0.25), "quantile", 0.25),
-        (None, "custom", 1.0),
+        (MeanThreshold(), None, [0, 0, 0, 1]),
+        (MedianThreshold(), None, [0, 0, 1, 1]),
+        (QuantileThreshold(0.25), None, [0, 1, 1, 1]),
+        (None, 1.0, [0, 0, 0, 1]),
     ],
 )
-def test_chain_threshold_strategies_match_the_characterized_pandas_output(
+def test_chain_threshold_strategies_create_the_expected_targets(
     strategy,
-    threshold_type,
     threshold_value,
+    expected_activation,
 ):
     values = [-3.0, -1.0, 1.0, 7.0]
-    raw = pd.DataFrame(
-        {
-            "date": pd.date_range("2024-01-01", periods=4, freq="h"),
-            "spread": values,
-        }
-    )
-    _, legacy_target, _ = DataPreprocessor(
-        raw,
-        holidays=[],
-        use_time_features=False,
-        use_periodic_features=False,
-        target_type="chain",
-        threshold_type=threshold_type,
-        threshold_value=threshold_value,
-    ).preprocess()
-
     threshold = (
         threshold_value
         if strategy is None
@@ -99,7 +67,7 @@ def test_chain_threshold_strategies_match_the_characterized_pandas_output(
 
     np.testing.assert_array_equal(
         generated.select("target_1", "target_2").to_numpy(),
-        legacy_target.to_numpy(),
+        np.column_stack((expected_activation, [0, 0, 1, 1])),
     )
 
 
