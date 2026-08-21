@@ -2,13 +2,18 @@ import datetime
 from collections import defaultdict
 
 import numpy as np
+import plotly.graph_objects as go
 import polars as pl
 import pytest
 from sklearn.model_selection import TimeSeriesSplit
 
 from saturn.model import ClassifierModel
 from saturn.preprocessing import PreparedDataset
-from saturn.report import store_fold_data, store_fold_data_chain
+from saturn.report import (
+    store_fold_data,
+    store_fold_data_chain,
+    store_fold_data_ternary,
+)
 
 
 FEATURE_NAMES = (
@@ -105,6 +110,22 @@ class ChainPredictionModel:
         return np.array([[0.2, 0.3], [0.8, 0.7]])
 
 
+class TernaryPredictionModel:
+    classes_ = np.array([1, -1, 0])
+
+    def predict(self, features):
+        return np.array([-1, 0, 1])
+
+    def predict_proba(self, features):
+        return np.array(
+            [
+                [0.1, 0.8, 0.1],
+                [0.2, 0.2, 0.6],
+                [0.8, 0.1, 0.1],
+            ]
+        )
+
+
 def _callback_inputs():
     features = np.arange(20, dtype=float).reshape(2, 10)
     metadata = pl.DataFrame(
@@ -152,3 +173,84 @@ def test_chain_callback_reads_two_dimensional_numpy_targets():
     assert collector["second_stage_actual"] == [0, 1]
     assert collector["first_stage_pred"] == [0, 1]
     assert collector["pnl"] == [2.0, 3.0]
+
+
+def test_ternary_callback_uses_named_classes_for_short_and_long_signals():
+    features = np.arange(30, dtype=float).reshape(3, 10)
+    metadata = pl.DataFrame(
+        {
+            "date": [
+                datetime.date(2024, 1, 1),
+                datetime.date(2024, 1, 2),
+                datetime.date(2024, 1, 3),
+            ],
+            "spread": [-2.0, 0.2, 3.0],
+        }
+    )
+    collector = defaultdict(list)
+
+    store_fold_data_ternary(
+        collector,
+        TernaryPredictionModel(),
+        features,
+        np.array([-1, 0, 1]),
+        metadata,
+        FEATURE_NAMES,
+    )
+
+    assert collector["predictions"] == [-1, 0, 1]
+    assert collector["short_probabilities"] == [0.8, 0.2, 0.1]
+    assert collector["neutral_probabilities"] == [0.1, 0.6, 0.1]
+    assert collector["long_probabilities"] == [0.1, 0.2, 0.8]
+    assert collector["long_pnl"] == [0.0, 0.0, 3.0]
+    assert collector["short_pnl"] == [2.0, 0.0, 0.0]
+    assert collector["pnl"] == [2.0, 0.0, 3.0]
+
+
+def test_ternary_model_uses_multiclass_report_and_roc(tmp_path, monkeypatch):
+    target = np.array([-1, 0, 1, -1, 0, 1])
+    dataset = PreparedDataset(
+        features=np.arange(6, dtype=float).reshape(6, 1),
+        target=target,
+        metadata=pl.DataFrame(
+            {
+                "date": pl.date_range(
+                    start=datetime.date(2024, 1, 1),
+                    end=datetime.date(2024, 1, 6),
+                    eager=True,
+                ),
+                "spread": [-2.0, 0.0, 2.0, -1.0, 0.0, 1.0],
+            }
+        ),
+        feature_names=("wind",),
+    )
+    collector = defaultdict(list)
+    collector.update(
+        {
+            "actuals": target.tolist(),
+            "predictions": [-1, 0, 1, 0, 0, 1],
+            "short_probabilities": [0.8, 0.1, 0.1, 0.4, 0.2, 0.1],
+            "neutral_probabilities": [0.1, 0.8, 0.1, 0.5, 0.6, 0.2],
+            "long_probabilities": [0.1, 0.1, 0.8, 0.1, 0.2, 0.7],
+        }
+    )
+    trainer = ClassifierModel(
+        dataset,
+        TernaryPredictionModel(),
+        TimeSeriesSplit(n_splits=2),
+        store_fold_data_ternary,
+        collector,
+    )
+    report_path = tmp_path / "ternary_report.txt"
+    shown_figures = []
+    monkeypatch.setattr(go.Figure, "show", lambda figure: shown_figures.append(figure))
+
+    trainer.make_report(print_report=False, save_path=report_path)
+    trainer.plot_roc_curve()
+
+    report = report_path.read_text()
+    assert "Ternary Classification Report" in report
+    assert "Macro F1" in report
+    assert "short (-1), neutral (0), long (1)" in report
+    assert len(shown_figures) == 1
+    assert len(shown_figures[0].data) == 4

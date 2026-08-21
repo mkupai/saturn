@@ -2,13 +2,16 @@ import numpy as np
 
 import saturn.main as main_module
 from saturn.preprocessing import PreparedDataset
+from saturn.report import store_fold_data_ternary
 
 
 class RecordingTrainer:
     dataset = None
+    callback = None
 
     def __init__(self, dataset, model, split, callback, collector):
         type(self).dataset = dataset
+        type(self).callback = callback
 
     def train(self):
         return None
@@ -82,3 +85,24 @@ def test_chain_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monkey
         [[0, 0], [0, 0], [0, 1], [1, 1]],
     )
     assert dataset.metadata.columns == ["date", "spread"]
+
+
+def test_ternary_main_path_uses_the_ternary_callback_by_default(tmp_path, monkeypatch):
+    data_path = tmp_path / "data.csv"
+    data_path.write_text(
+        "date,wind,solar,load,spread\n"
+        "2024-01-01 00:00:00,1.0,0.0,10.0,-0.02\n"
+        "2024-01-01 01:00:00,2.0,1.0,11.0,-0.01\n"
+        "2024-01-01 02:00:00,3.0,2.0,12.0,0.01\n"
+        "2024-01-01 03:00:00,4.0,3.0,13.0,0.02\n"
+    )
+
+    monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
+    monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
+    monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
+    monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
+
+    main_module.main(data_path=str(data_path), model=object(), target_type="ternary")
+
+    assert RecordingTrainer.callback is store_fold_data_ternary
+    np.testing.assert_array_equal(RecordingTrainer.dataset.target, [-1, 0, 0, 1])

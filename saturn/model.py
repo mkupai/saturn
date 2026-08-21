@@ -207,9 +207,71 @@ class ClassifierModel:
         with open(save_path, "w") as f:
             f.write(report)
 
+    def _make_report_ternary(self, print_report=True, save_path=None):
+        y_true = np.asarray(self.collector["actuals"])
+        y_pred = np.asarray(self.collector["predictions"])
+        y_prob = np.column_stack(
+            (
+                self.collector["short_probabilities"],
+                self.collector["neutral_probabilities"],
+                self.collector["long_probabilities"],
+            )
+        )
+
+        metrics = {
+            "Accuracy": accuracy_score(y_true, y_pred),
+            "Macro Precision": precision_score(
+                y_true,
+                y_pred,
+                average="macro",
+                zero_division=0,
+            ),
+            "Macro Recall": recall_score(
+                y_true,
+                y_pred,
+                average="macro",
+                zero_division=0,
+            ),
+            "Macro F1": f1_score(
+                y_true,
+                y_pred,
+                average="macro",
+                zero_division=0,
+            ),
+            "LogLoss": log_loss(y_true, y_prob, labels=(-1, 0, 1)),
+        }
+        if len(np.unique(y_true)) == 3:
+            metrics["Macro AUC"] = roc_auc_score(
+                y_true,
+                y_prob,
+                labels=(-1, 0, 1),
+                multi_class="ovr",
+                average="macro",
+            )
+        conf_matrix = confusion_matrix(y_true, y_pred, labels=(-1, 0, 1))
+
+        report = "=" * 40
+        report += f"\nTernary Classification Report for {type(self.model).__name__}:\n"
+        for name, value in metrics.items():
+            report += f"{name}: {value:.3f}\n"
+        report += "Labels: short (-1), neutral (0), long (1)\n"
+        report += f"Confusion Matrix:\n{conf_matrix}\n"
+        report += "=" * 40
+
+        if print_report:
+            print(report)
+
+        if save_path is None:
+            save_path = "classification_report_ternary.txt"
+
+        with open(save_path, "w") as f:
+            f.write(report)
+
     def make_report(self, print_report=True, save_path=None):
         if isinstance(self.model, ClassifierChain):
             return self._make_report_chain(print_report, save_path)
+        elif "short_probabilities" in self.collector:
+            return self._make_report_ternary(print_report, save_path)
         else:
             return self._make_report_binary(print_report, save_path)
 
@@ -290,9 +352,62 @@ class ClassifierModel:
         )
         fig.show()
 
+    def _plot_roc_curve_ternary(self):
+        y_true = np.asarray(self.collector["actuals"])
+        probabilities = (
+            self.collector["short_probabilities"],
+            self.collector["neutral_probabilities"],
+            self.collector["long_probabilities"],
+        )
+        classes = (
+            (-1, "Short", "firebrick"),
+            (0, "Neutral", "darkorange"),
+            (1, "Long", "seagreen"),
+        )
+
+        fig = go.Figure()
+        for (label, name, color), probability in zip(classes, probabilities):
+            class_target = (y_true == label).astype(int)
+            if len(np.unique(class_target)) < 2:
+                continue
+            fpr, tpr, _ = roc_curve(class_target, probability)
+            auc = roc_auc_score(class_target, probability)
+            fig.add_trace(
+                go.Scatter(
+                    x=fpr,
+                    y=tpr,
+                    mode="lines",
+                    name=f"{name} ROC (AUC = {auc:.2f})",
+                    line=dict(color=color, width=3),
+                )
+            )
+
+        fig.add_trace(
+            go.Scatter(
+                x=[0, 1],
+                y=[0, 1],
+                mode="lines",
+                name="Random Guess",
+                line=dict(color="navy", width=2, dash="dash"),
+            )
+        )
+        fig.update_layout(
+            title="Ternary One-vs-Rest ROC Curves",
+            xaxis_title="False Positive Rate",
+            yaxis_title="True Positive Rate",
+            xaxis=dict(range=[0, 1]),
+            yaxis=dict(range=[0, 1]),
+            template="plotly_white",
+            width=700,
+            height=500,
+        )
+        fig.show()
+
     def plot_roc_curve(self):
         if isinstance(self.model, ClassifierChain):
             return self._plot_roc_curve_chain()
+        elif "short_probabilities" in self.collector:
+            return self._plot_roc_curve_ternary()
         else:
             return self._plot_roc_curve_binary()
 
@@ -313,7 +428,7 @@ class ClassifierModel:
         fig = go.Figure()
         fig.add_trace(go.Bar(x=names, y=importances, marker=dict(color="steelblue")))
         fig.update_layout(
-            title="Feature Importances (Binary)",
+            title="Feature Importances",
             xaxis=dict(title="Features", tickangle=45),
             yaxis=dict(title="Importance"),
             bargap=0.4,
