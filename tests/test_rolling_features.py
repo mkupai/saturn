@@ -72,7 +72,6 @@ def test_rolling_features_require_a_complete_window():
 
 def test_rolling_features_are_time_ordered_and_partitioned_by_entity():
     schema = DataSchema(
-        metadata=("date", "spread", "market"),
         base_features=("wind",),
         entities=("market",),
     )

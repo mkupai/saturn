@@ -5,13 +5,12 @@ import pytest
 from saturn.preprocessing import DataSchema, FeatureGenerator, PreparedDataset
 
 
-def test_data_schema_resolves_defaults_and_round_trips_through_a_dictionary():
+def test_data_schema_resolves_default_column_roles():
     schema = DataSchema(base_features=("wind", "solar"))
 
     assert schema.metadata_columns == ("date", "spread")
     assert schema.protected_columns == ("date", "spread", "target")
     assert schema.required_input_columns == ("date", "spread", "wind", "solar")
-    assert DataSchema.from_dict(schema.to_dict()) == schema
 
 
 def test_data_schema_accepts_config_style_lists_and_custom_column_names():
@@ -19,7 +18,6 @@ def test_data_schema_accepts_config_style_lists_and_custom_column_names():
         timestamp="timestamp",
         target_source="price_delta",
         target="label",
-        metadata=["timestamp", "price_delta", "market"],
         base_features=["wind", "load"],
         entities=["market"],
     )
@@ -41,27 +39,11 @@ def test_data_schema_rejects_features_with_protected_roles():
         DataSchema(base_features=("wind", "spread"))
 
 
-def test_data_schema_reports_missing_and_duplicate_input_columns():
-    schema = DataSchema(base_features=("wind", "solar"))
+def test_data_schema_rejects_entities_with_column_roles():
+    with pytest.raises(ValueError, match="entities cannot contain column roles"):
+        DataSchema(entities=("target",))
 
-    with pytest.raises(ValueError, match=r"Missing required columns: \['solar'\]"):
-        schema.validate_columns(["date", "spread", "wind"])
-
-    with pytest.raises(ValueError, match=r"duplicate columns: \['spread'\]"):
-        schema.validate_columns(["date", "spread", "spread"])
-
-    polars_schema = pl.LazyFrame(
-        schema={
-            "date": pl.Datetime,
-            "spread": pl.Float64,
-            "wind": pl.Float64,
-            "solar": pl.Float64,
-        }
-    ).collect_schema()
-    schema.validate_columns(polars_schema)
-
-
-def test_prepared_dataset_exposes_stable_feature_names_and_training_tuple():
+def test_prepared_dataset_exposes_stable_feature_names():
     features = np.array([[1.0, 3.0], [2.0, 4.0]])
     target = np.array([0, 1])
     metadata = pl.DataFrame({"spread": [-1.0, 1.0]})
@@ -74,22 +56,17 @@ def test_prepared_dataset_exposes_stable_feature_names_and_training_tuple():
     )
 
     assert dataset.feature_names == ("wind", "load")
-    tuple_features, tuple_target, tuple_metadata = dataset.as_tuple()
-    assert tuple_features is features
-    assert tuple_target is target
-    assert tuple_metadata is metadata
 
 
 def test_prepared_dataset_requires_aligned_row_counts():
     features = np.array([[1.0], [2.0]])
     target = np.array([0, 1, 0])
-    metadata = pl.DataFrame({"spread": [-1.0, 1.0]})
 
     with pytest.raises(ValueError, match="features and target must have the same number"):
         PreparedDataset(
             features=features,
             target=target,
-            metadata=metadata,
+            metadata=pl.DataFrame({"spread": [-1.0]}),
             feature_names=("wind",),
         )
 
@@ -100,6 +77,34 @@ def test_prepared_dataset_requires_one_name_per_feature_column():
             features=np.ones((2, 2)),
             target=np.array([0, 1]),
             metadata=pl.DataFrame({"spread": [-1.0, 1.0]}),
+            feature_names=("wind",),
+        )
+
+
+def test_prepared_dataset_rejects_empty_rows_and_columns():
+    metadata = pl.DataFrame({"spread": []}, schema={"spread": pl.Float64})
+
+    with pytest.raises(ValueError, match="at least one row"):
+        PreparedDataset(
+            features=np.empty((0, 1)),
+            target=np.empty(0),
+            metadata=metadata,
+            feature_names=("wind",),
+        )
+
+    with pytest.raises(ValueError, match="features must contain at least one column"):
+        PreparedDataset(
+            features=np.empty((1, 0)),
+            target=np.array([0]),
+            metadata=pl.DataFrame({"spread": [1.0]}),
+            feature_names=(),
+        )
+
+    with pytest.raises(ValueError, match="target must contain at least one column"):
+        PreparedDataset(
+            features=np.ones((1, 1)),
+            target=np.empty((1, 0)),
+            metadata=pl.DataFrame({"spread": [1.0]}),
             feature_names=("wind",),
         )
 

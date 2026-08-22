@@ -1,6 +1,6 @@
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Hashable, Sequence
 from dataclasses import dataclass
-from typing import Protocol, Self, TypeVar, runtime_checkable
+from typing import Protocol, TypeVar, runtime_checkable
 
 import numpy as np
 import polars as pl
@@ -46,7 +46,6 @@ class DataSchema:
     timestamp: str = "date"
     target_source: str = "spread"
     target: str = "target"
-    metadata: tuple[str, ...] | None = None
     base_features: tuple[str, ...] = ()
     entities: tuple[str, ...] = ()
 
@@ -58,17 +57,19 @@ class DataSchema:
         if len(set(roles)) != len(roles):
             raise ValueError("timestamp, target_source, and target must use distinct columns.")
 
-        metadata = self.metadata
-        if metadata is None:
-            metadata = (self.timestamp, self.target_source)
-
-        object.__setattr__(self, "metadata", _normalize_names(metadata, "metadata"))
         object.__setattr__(
             self,
             "base_features",
             _normalize_names(self.base_features, "base_features"),
         )
         object.__setattr__(self, "entities", _normalize_names(self.entities, "entities"))
+
+        entity_conflicts = [name for name in self.entities if name in roles]
+        if entity_conflicts:
+            raise ValueError(
+                "entities cannot contain column roles: "
+                f"{entity_conflicts!r}."
+            )
 
         protected = set(self.protected_columns)
         overlap = [name for name in self.base_features if name in protected]
@@ -80,59 +81,15 @@ class DataSchema:
 
     @property
     def metadata_columns(self) -> tuple[str, ...]:
-        assert self.metadata is not None
-        return self.metadata
+        return (self.timestamp, self.target_source, *self.entities)
 
     @property
     def protected_columns(self) -> tuple[str, ...]:
-        return _unique(
-            (
-                self.timestamp,
-                self.target_source,
-                self.target,
-                *self.metadata_columns,
-                *self.entities,
-            )
-        )
+        return (self.timestamp, self.target_source, self.target, *self.entities)
 
     @property
     def required_input_columns(self) -> tuple[str, ...]:
-        return _unique(
-            (
-                self.timestamp,
-                self.target_source,
-                *self.metadata_columns,
-                *self.entities,
-                *self.base_features,
-            )
-        )
-
-    def validate_columns(self, columns: Iterable[str]) -> None:
-        available = tuple(columns)
-        duplicates = _duplicates(available)
-        if duplicates:
-            raise ValueError(f"Input contains duplicate columns: {duplicates!r}.")
-
-        missing = [name for name in self.required_input_columns if name not in available]
-        if missing:
-            raise ValueError(
-                "Missing required columns: "
-                f"{missing!r}. Available columns: {list(available)!r}."
-            )
-
-    def to_dict(self) -> dict[str, object]:
-        return {
-            "timestamp": self.timestamp,
-            "target_source": self.target_source,
-            "target": self.target,
-            "metadata": list(self.metadata_columns),
-            "base_features": list(self.base_features),
-            "entities": list(self.entities),
-        }
-
-    @classmethod
-    def from_dict(cls, values: Mapping[str, object]) -> Self:
-        return cls(**values)
+        return (*self.metadata_columns, *self.base_features)
 
 
 @dataclass(frozen=True, slots=True)
@@ -155,6 +112,10 @@ class PreparedDataset:
             raise ValueError("features must be a two-dimensional array.")
         if self.target.ndim not in (1, 2):
             raise ValueError("target must be a one- or two-dimensional array.")
+        if self.features.shape[1] == 0:
+            raise ValueError("features must contain at least one column.")
+        if self.target.ndim == 2 and self.target.shape[1] == 0:
+            raise ValueError("target must contain at least one column.")
 
         feature_names = _normalize_names(self.feature_names, "feature_names")
         object.__setattr__(self, "feature_names", feature_names)
@@ -164,13 +125,12 @@ class PreparedDataset:
             )
 
         row_count = self.features.shape[0]
+        if row_count == 0:
+            raise ValueError("PreparedDataset must contain at least one row.")
         if self.target.shape[0] != row_count:
             raise ValueError("features and target must have the same number of rows.")
         if self.metadata.height != row_count:
             raise ValueError("features and metadata must have the same number of rows.")
-
-    def as_tuple(self) -> tuple[np.ndarray, np.ndarray, pl.DataFrame]:
-        return self.features, self.target, self.metadata
 
 
 @runtime_checkable
