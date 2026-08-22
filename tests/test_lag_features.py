@@ -46,7 +46,6 @@ def test_lag_features_shift_each_column_by_the_configured_rows():
 
 def test_lags_are_time_ordered_and_partitioned_by_entity():
     schema = DataSchema(
-        metadata=("date", "spread", "market"),
         base_features=("wind",),
         entities=("market",),
     )
