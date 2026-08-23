@@ -1,5 +1,6 @@
+import datetime
+
 import numpy as np
-import pandas as pd
 import plotly.graph_objects as go
 from sklearn.metrics import (
     accuracy_score,
@@ -13,17 +14,40 @@ from sklearn.metrics import (
 )
 from sklearn.multioutput import ClassifierChain
 
+from .results import ResultsCollector
 
-def make_classification_report(model, collector, print_report=True, save_path=None):
-    if isinstance(model, ClassifierChain):
+
+def _validate_classification_results(collector: ResultsCollector):
+    if not isinstance(collector, ResultsCollector):
+        raise TypeError("collector must be a ResultsCollector.")
+    row_count = len(collector.actuals)
+    if row_count == 0:
+        raise ValueError("Classification results are empty.")
+    if len(collector.predictions) != row_count:
+        raise ValueError("Actuals and predictions must have the same length.")
+    if len(collector.probabilities) != row_count:
+        raise ValueError("Actuals and probabilities must have the same length.")
+
+
+def make_classification_report(
+    model,
+    collector: ResultsCollector,
+    target_type,
+    print_report=True,
+    save_path=None,
+):
+    _validate_classification_results(collector)
+    if target_type == "chain":
         report = _make_chain_report(model, collector)
         default_path = "classification_report_chain.txt"
-    elif "short_probabilities" in collector:
+    elif target_type == "ternary":
         report = _make_ternary_report(model, collector)
         default_path = "classification_report_ternary.txt"
-    else:
+    elif target_type == "binary":
         report = _make_binary_report(model, collector)
         default_path = "classification_report.txt"
+    else:
+        raise ValueError(f"Unsupported target type: {target_type}")
 
     if print_report:
         print(report)
@@ -32,9 +56,9 @@ def make_classification_report(model, collector, print_report=True, save_path=No
 
 
 def _make_binary_report(model, collector):
-    y_true = collector["actuals"]
-    y_pred = collector["predictions"]
-    y_prob = collector["probabilities"]
+    y_true = collector.actuals
+    y_pred = collector.predictions
+    y_prob = collector.probabilities
     metrics = _binary_metrics(y_true, y_pred, y_prob)
 
     report = "=" * 40
@@ -47,15 +71,9 @@ def _make_binary_report(model, collector):
 
 
 def _make_ternary_report(model, collector):
-    y_true = np.asarray(collector["actuals"])
-    y_pred = np.asarray(collector["predictions"])
-    y_prob = np.column_stack(
-        (
-            collector["short_probabilities"],
-            collector["neutral_probabilities"],
-            collector["long_probabilities"],
-        )
-    )
+    y_true = np.asarray(collector.actuals)
+    y_pred = np.asarray(collector.predictions)
+    y_prob = np.asarray(collector.probabilities)
     metrics = {
         "Accuracy": accuracy_score(y_true, y_pred),
         "Macro Precision": precision_score(
@@ -90,12 +108,12 @@ def _make_ternary_report(model, collector):
 
 
 def _make_chain_report(model, collector):
-    y_true_1 = np.asarray(collector["first_stage_actual"])
-    y_pred_1 = np.asarray(collector["first_stage_pred"])
-    y_prob_1 = np.asarray(collector["first_stage_proba"])
-    y_true_2 = np.asarray(collector["second_stage_actual"])
-    y_pred_2 = np.asarray(collector["second_stage_pred"])
-    y_prob_2 = np.asarray(collector["second_stage_proba"])
+    actuals = np.asarray(collector.actuals)
+    predictions = np.asarray(collector.predictions)
+    probabilities = np.asarray(collector.probabilities)
+    y_true_1, y_true_2 = actuals[:, 0], actuals[:, 1]
+    y_pred_1, y_pred_2 = predictions[:, 0], predictions[:, 1]
+    y_prob_1, y_prob_2 = probabilities[:, 0], probabilities[:, 1]
     stage_1 = _binary_metrics(y_true_1, y_pred_1, y_prob_1)
     stage_2 = _binary_metrics(y_true_2, y_pred_2, y_prob_2)
 
@@ -158,16 +176,19 @@ def _binary_metrics(y_true, y_pred, y_prob):
     }
 
 
-def plot_roc_curve(model, collector):
-    if isinstance(model, ClassifierChain):
+def plot_roc_curve(collector: ResultsCollector, target_type):
+    _validate_classification_results(collector)
+    if target_type == "chain":
         fig = _chain_roc_plot(collector)
         title = "Chain ROC Curves"
-    elif "short_probabilities" in collector:
+    elif target_type == "ternary":
         fig = _ternary_roc_plot(collector)
         title = "Ternary One-vs-Rest ROC Curves"
-    else:
+    elif target_type == "binary":
         fig = _binary_roc_plot(collector)
         title = "Receiver Operating Characteristic (ROC) Curve"
+    else:
+        raise ValueError(f"Unsupported target type: {target_type}")
 
     fig.add_trace(
         go.Scatter(
@@ -192,8 +213,8 @@ def plot_roc_curve(model, collector):
 
 
 def _binary_roc_plot(collector):
-    y_true = collector["actuals"]
-    y_prob = collector["probabilities"]
+    y_true = collector.actuals
+    y_prob = collector.probabilities
     fpr, tpr, _ = roc_curve(y_true, y_prob)
     auc = roc_auc_score(y_true, y_prob)
     fig = go.Figure()
@@ -211,13 +232,15 @@ def _binary_roc_plot(collector):
 
 def _chain_roc_plot(collector):
     fig = go.Figure()
+    actuals = np.asarray(collector.actuals)
+    probabilities = np.asarray(collector.probabilities)
     stages = (
-        ("first_stage_actual", "first_stage_proba", "Stage 1", "darkorange"),
-        ("second_stage_actual", "second_stage_proba", "Stage 2", "seagreen"),
+        (0, "Stage 1", "darkorange"),
+        (1, "Stage 2", "seagreen"),
     )
-    for actual_key, probability_key, name, color in stages:
-        actual = collector[actual_key]
-        probability = collector[probability_key]
+    for stage, name, color in stages:
+        actual = actuals[:, stage]
+        probability = probabilities[:, stage]
         fpr, tpr, _ = roc_curve(actual, probability)
         auc = roc_auc_score(actual, probability)
         fig.add_trace(
@@ -233,18 +256,19 @@ def _chain_roc_plot(collector):
 
 
 def _ternary_roc_plot(collector):
-    y_true = np.asarray(collector["actuals"])
+    y_true = np.asarray(collector.actuals)
+    probabilities = np.asarray(collector.probabilities)
     classes = (
-        (-1, "short_probabilities", "Short", "firebrick"),
-        (0, "neutral_probabilities", "Neutral", "darkorange"),
-        (1, "long_probabilities", "Long", "seagreen"),
+        (-1, 0, "Short", "firebrick"),
+        (0, 1, "Neutral", "darkorange"),
+        (1, 2, "Long", "seagreen"),
     )
     fig = go.Figure()
-    for label, probability_key, name, color in classes:
+    for label, column, name, color in classes:
         actual = (y_true == label).astype(int)
         if len(np.unique(actual)) < 2:
             continue
-        probability = collector[probability_key]
+        probability = probabilities[:, column]
         fpr, tpr, _ = roc_curve(actual, probability)
         auc = roc_auc_score(actual, probability)
         fig.add_trace(
@@ -303,23 +327,66 @@ def _plot_feature_importance(model, feature_names, stage, top_n, sort):
     fig.show()
 
 
-def make_trading_report(trading_stats: pd.DataFrame) -> dict:
-    num_long = np.count_nonzero(trading_stats["long_pnl"])
-    num_short = np.count_nonzero(trading_stats["short_pnl"])
+def _trading_arrays(collector):
+    if not isinstance(collector, ResultsCollector):
+        raise TypeError("collector must be a ResultsCollector.")
+
+    row_count = len(collector.timestamp)
+    if row_count == 0:
+        raise ValueError("Trading results are empty.")
+    if any(
+        len(values) != row_count
+        for values in (
+            collector.long_signal,
+            collector.short_signal,
+            collector.long_pnl,
+            collector.short_pnl,
+            collector.pnl,
+        )
+    ):
+        raise ValueError("Trading result fields must have the same length.")
+
+    return (
+        np.asarray(collector.long_signal, dtype=np.int8),
+        np.asarray(collector.short_signal, dtype=np.int8),
+        np.asarray(collector.long_pnl, dtype=float),
+        np.asarray(collector.short_pnl, dtype=float),
+        np.asarray(collector.pnl, dtype=float),
+    )
+
+
+def make_trading_report(collector: ResultsCollector) -> dict:
+    long_signal, short_signal, long_pnl, short_pnl, pnl = _trading_arrays(
+        collector
+    )
+    num_long = np.count_nonzero(long_signal)
+    num_short = np.count_nonzero(short_signal)
     num_total = num_long + num_short
-    total_long = trading_stats["long_pnl"].sum()
-    total_short = trading_stats["short_pnl"].sum()
-    total_pnl = trading_stats["pnl"].sum()
+    total_long = long_pnl.sum()
+    total_short = short_pnl.sum()
+    total_pnl = pnl.sum()
     avg_long = total_long / num_long if num_long > 0 else 0
     avg_short = total_short / num_short if num_short > 0 else 0
     avg_total = total_pnl / num_total if num_total > 0 else 0
-    win_long = (trading_stats["long_pnl"] > 0).mean() if num_long > 0 else 0
-    win_short = (trading_stats["short_pnl"] > 0).mean() if num_short > 0 else 0
-    win_total = (trading_stats["pnl"] > 0).mean() if num_total > 0 else 0
-    pnl = trading_stats["pnl"]
-    sharpe = pnl.mean() / pnl.std() * np.sqrt(365) if pnl.std() != 0 else np.nan
-    cumulative_pnl = pnl.cumsum()
-    max_drawdown = (cumulative_pnl.cummax() - cumulative_pnl).max()
+    win_long = (
+        np.count_nonzero(long_pnl > 0) / num_long
+        if num_long > 0
+        else 0
+    )
+    win_short = (
+        np.count_nonzero(short_pnl > 0) / num_short
+        if num_short > 0
+        else 0
+    )
+    win_total = (
+        np.count_nonzero(pnl > 0) / num_total
+        if num_total > 0
+        else 0
+    )
+    pnl_std = pnl.std(ddof=1) if len(pnl) > 1 else np.nan
+    sharpe = pnl.mean() / pnl_std * np.sqrt(365) if pnl_std != 0 else np.nan
+    cumulative_pnl = np.cumsum(pnl)
+    max_drawdown = np.max(np.maximum.accumulate(cumulative_pnl) - cumulative_pnl)
 
     return {
         "num_trades": num_total,
@@ -339,7 +406,35 @@ def make_trading_report(trading_stats: pd.DataFrame) -> dict:
     }
 
 
-def print_trading_report(df_out: pd.DataFrame, report: dict):
+def _as_datetime(value):
+    if isinstance(value, np.datetime64):
+        return value.astype("datetime64[us]").astype(datetime.datetime)
+    if isinstance(value, datetime.datetime):
+        return value
+    if isinstance(value, datetime.date):
+        return datetime.datetime.combine(value, datetime.time())
+    raise TypeError(f"Unsupported timestamp value: {value!r}.")
+
+
+def _print_pnl_group(title, labels, long_pnl, short_pnl, pnl):
+    print("=" * 40)
+    print(f" {title} ")
+    print("=" * 40)
+    print(f"{'Group':>12} {'Long':>10} {'Short':>10} {'Total':>10}")
+    labels = np.asarray(labels)
+    for value in sorted(set(labels)):
+        rows = labels == value
+        print(
+            f"{str(value):>12} "
+            f"{long_pnl[rows].sum():>10.2f} "
+            f"{short_pnl[rows].sum():>10.2f} "
+            f"{pnl[rows].sum():>10.2f}"
+        )
+    print("=" * 40)
+
+
+def print_trading_report(collector: ResultsCollector, report: dict):
+    _, _, long_pnl, short_pnl, pnl = _trading_arrays(collector)
     print("=" * 40)
     print("         Trading Performance Report")
     print("=" * 40)
@@ -363,30 +458,28 @@ def print_trading_report(df_out: pd.DataFrame, report: dict):
     print(f" Max drawdown:     {report['max_drawdown']:>10.2f}")
     print("=" * 40)
 
-    groupings = {
-        "hour": "By Hour of Day",
-        "day_of_week": "By Day of Week",
-        "day_of_month": "By Day of Month",
-        "month": "By Month",
-        "quarter": "By Quarter",
-        "is_weekend": "Weekend vs Weekday",
-        "is_holiday": "Holiday vs Non-Holiday",
-    }
-    for column, title in groupings.items():
-        print("=" * 40)
-        print(f" {title} ")
-        print("=" * 40)
-        grouped = df_out.groupby(column)[["long_pnl", "short_pnl", "pnl"]].sum()
-        print(grouped.to_string(float_format=lambda value: f"{value:,.2f}"))
-        print("=" * 40)
+    timestamps = [_as_datetime(value) for value in collector.timestamp]
+    day_of_week = [value.weekday() for value in timestamps]
+    month = [value.month for value in timestamps]
+    groupings = (
+        ("By Hour of Day", [value.hour for value in timestamps]),
+        ("By Day of Week", day_of_week),
+        ("By Day of Month", [value.day for value in timestamps]),
+        ("By Month", month),
+        ("By Quarter", [(value - 1) // 3 + 1 for value in month]),
+        ("Weekend vs Weekday", [value >= 5 for value in day_of_week]),
+    )
+    for title, labels in groupings:
+        _print_pnl_group(title, labels, long_pnl, short_pnl, pnl)
 
 
-def plot_cummulative_pnl(df_out: pd.DataFrame):
+def plot_cummulative_pnl(collector: ResultsCollector):
+    _, _, long_pnl, short_pnl, _ = _trading_arrays(collector)
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(
-            x=df_out["date"],
-            y=df_out["long_pnl"].cumsum(),
+            x=collector.timestamp,
+            y=np.cumsum(long_pnl),
             mode="lines",
             name="Long cumulative PnL",
             line=dict(color="blue", width=2),
@@ -394,8 +487,8 @@ def plot_cummulative_pnl(df_out: pd.DataFrame):
     )
     fig.add_trace(
         go.Scatter(
-            x=df_out["date"],
-            y=df_out["short_pnl"].cumsum(),
+            x=collector.timestamp,
+            y=np.cumsum(short_pnl),
             mode="lines",
             name="Short cumulative PnL",
             line=dict(color="red", width=2),
