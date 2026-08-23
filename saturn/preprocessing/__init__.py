@@ -1,3 +1,11 @@
+from .config_types import (
+    FeaturesConfig,
+    ModelConfig,
+    RunConfig,
+    TargetConfig,
+    TrainingConfig,
+    load_config,
+)
 from .features import (
     CalendarFeatures,
     CyclicalTimeFeatures,
@@ -23,14 +31,20 @@ __all__ = [
     "CyclicalTimeFeatures",
     "DataSchema",
     "FeatureGenerator",
+    "FeaturesConfig",
     "LagFeatures",
     "MeanThreshold",
     "MedianThreshold",
+    "ModelConfig",
     "PreparedDataset",
     "PreprocessingPipeline",
     "QuantileThreshold",
     "RollingFeatures",
+    "RunConfig",
+    "TargetConfig",
     "TargetGenerator",
     "TernaryTarget",
     "ThresholdCalculator",
+    "TrainingConfig",
+    "load_config",
 ]

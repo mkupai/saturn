@@ -48,6 +48,8 @@ class DataSchema:
     target: str = "target"
     base_features: tuple[str, ...] = ()
     entities: tuple[str, ...] = ()
+    rolling_columns: tuple[str, ...] = ()
+    lag_columns: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         roles = (self.timestamp, self.target_source, self.target)
@@ -63,6 +65,16 @@ class DataSchema:
             _normalize_names(self.base_features, "base_features"),
         )
         object.__setattr__(self, "entities", _normalize_names(self.entities, "entities"))
+        object.__setattr__(
+            self,
+            "rolling_columns",
+            _normalize_names(self.rolling_columns, "rolling_columns"),
+        )
+        object.__setattr__(
+            self,
+            "lag_columns",
+            _normalize_names(self.lag_columns, "lag_columns"),
+        )
 
         entity_conflicts = [name for name in self.entities if name in roles]
         if entity_conflicts:
@@ -89,7 +101,14 @@ class DataSchema:
 
     @property
     def required_input_columns(self) -> tuple[str, ...]:
-        return (*self.metadata_columns, *self.base_features)
+        return _unique(
+            (
+                *self.metadata_columns,
+                *self.base_features,
+                *self.rolling_columns,
+                *self.lag_columns,
+            )
+        )
 
 
 @dataclass(frozen=True, slots=True)
