@@ -1,0 +1,30 @@
+data_path: data/data.csv
+
+schema:
+  timestamp: date
+  target_source: spread
+  target: target
+  base_features: [wind, solar, load]
+  entities: []
+  rolling_columns: []
+  lag_columns: []
+
+features:
+  calendar: true
+  holiday_country: DE
+  cyclical: false
+  rolling_windows: [3, 6, 12, 24, 48, 96]
+  rolling_statistics: [mean, std, min, max, median]
+  lags: [1, 2, 3, 6, 12, 24, 48, 96]
+
+model:
+  name: lightgbm
+  parameters: {}
+
+target:
+  name: null
+  parameters: {}
+
+training:
+  n_splits: 365
+  test_size: 96

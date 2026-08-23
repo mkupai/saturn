@@ -65,17 +65,19 @@ Run `deactivate` when you want to leave the environment.
 
 ## Usage
 
-Run the main script without activating the environment:
+Run the application without activating the environment:
 
 ```bash
-uv run python -m saturn.main --data_path data.csv --model_type lightgbm
+uv run python -m saturn.main --config config.yaml
 ```
 
 If the environment is already active, run:
 
 ```bash
-python -m saturn.main --data_path data.csv --model_type lightgbm
+python -m saturn.main --config config.yaml
 ```
+
+Relative data paths are resolved from the directory containing the config file.
 
 ## Output
 - Classification report: Accuracy, Precision, Recall, F1, AUC score, Confusion matrix, Log loss.
@@ -88,7 +90,7 @@ Both XGBoost and a LightGBM models have been trained and evaluated. The results 
 
 ## Extending
 - Compose preprocessing features in `PreprocessingPipeline`.
-- Adjust hyperparameters in main.py.
+- Adjust model, target, feature, and training settings in the YAML config.
 - Add new model wrappers in model.py.
 - Extend reporting in `saturn/postprocessing/report.py` for custom trading KPIs.
 
