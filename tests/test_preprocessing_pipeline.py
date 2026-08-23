@@ -66,8 +66,8 @@ def test_pipeline_assembles_features_targets_and_metadata_end_to_end():
     )
     np.testing.assert_array_equal(dataset.target, [0, 0, 1, 1])
     assert dataset.metadata.to_dict(as_series=False) == {
-        "date": timestamps,
-        "spread": [-2.0, 0.0, 2.0, 4.0],
+        "timestamp": timestamps,
+        "target_source": [-2.0, 0.0, 2.0, 4.0],
     }
 
 
@@ -209,7 +209,7 @@ def test_pipeline_ignores_extra_columns_and_their_missing_values():
     assert dataset.features.shape == (2, 1)
     assert dataset.feature_names == ("temperature",)
     np.testing.assert_array_equal(dataset.target, [0, 1])
-    assert dataset.metadata.columns == ["timestamp", "price_delta"]
+    assert dataset.metadata.columns == ["timestamp", "target_source"]
 
 
 def test_pipeline_reports_columns_required_by_components():

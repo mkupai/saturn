@@ -1,59 +1,63 @@
 import numpy as np
 
+from .results import ResultsCollector
+
+
+def _store_trading_results(
+    collector: ResultsCollector,
+    metadata,
+    long_signal,
+    short_signal,
+):
+    required = {"timestamp", "target_source"}
+    missing = required.difference(metadata.columns)
+    if missing:
+        raise ValueError(f"metadata is missing required columns: {sorted(missing)!r}.")
+
+    timestamp = metadata["timestamp"].to_numpy()
+    target_source = metadata["target_source"].to_numpy()
+    long_pnl = long_signal * target_source
+    short_pnl = short_signal * target_source
+
+    collector.timestamp.extend(timestamp)
+    collector.long_signal.extend(long_signal)
+    collector.short_signal.extend(short_signal)
+    collector.long_pnl.extend(long_pnl)
+    collector.short_pnl.extend(short_pnl)
+    collector.pnl.extend(long_pnl + short_pnl)
+
 
 def store_fold_data(
-    results_log,
+    collector: ResultsCollector,
     model,
-    X_test,
-    y_test,
-    z_test,
-    feature_names,
+    features,
+    target,
+    metadata,
     *,
     prob_threshold=0.55,
 ):
-    pred_class = model.predict(X_test)
-    pred_proba = model.predict_proba(X_test)[:, 1]
+    pred_class = model.predict(features)
+    pred_proba = model.predict_proba(features)[:, 1]
     long_signal = np.where(pred_proba > prob_threshold, 1, 0)
     short_signal = np.where(pred_proba < (1 - prob_threshold), -1, 0)
-    spread = z_test["spread"].to_numpy()
-    long_pnl = long_signal * spread
-    short_pnl = short_signal * spread
 
-    results_log["date"].extend(z_test["date"].to_numpy())
-    for name in (
-        "hour",
-        "year",
-        "month",
-        "quarter",
-        "day_of_week",
-        "day_of_month",
-        "day_of_year",
-        "week_of_year",
-        "is_weekend",
-        "is_holiday",
-    ):
-        results_log[name].extend(X_test[:, feature_names.index(name)])
-
-    results_log["predictions"].extend(pred_class)
-    results_log["actuals"].extend(y_test)
-    results_log["probabilities"].extend(pred_proba)
-    results_log["long_pnl"].extend(long_pnl)
-    results_log["short_pnl"].extend(short_pnl)
-    results_log["pnl"].extend(long_pnl + short_pnl)
+    collector.predictions.extend(pred_class)
+    collector.actuals.extend(target)
+    collector.probabilities.extend(pred_proba)
+    _store_trading_results(collector, metadata, long_signal, short_signal)
 
 
 def store_fold_data_ternary(
-    results_log,
+    collector: ResultsCollector,
     model,
-    X_test,
-    y_test,
-    z_test,
-    feature_names,
+    features,
+    target,
+    metadata,
     *,
     prob_threshold=0.55,
 ):
-    pred_class = model.predict(X_test)
-    pred_proba = model.predict_proba(X_test)
+    pred_class = model.predict(features)
+    pred_proba = model.predict_proba(features)
     classes = np.asarray(model.classes_)
     unexpected_classes = [label for label in classes if label not in (-1, 0, 1)]
     if unexpected_classes:
@@ -62,9 +66,9 @@ def store_fold_data_ternary(
             f"received {unexpected_classes}."
         )
 
-    short_proba = np.zeros(len(X_test))
-    neutral_proba = np.zeros(len(X_test))
-    long_proba = np.zeros(len(X_test))
+    short_proba = np.zeros(len(features))
+    neutral_proba = np.zeros(len(features))
+    long_proba = np.zeros(len(features))
     for index, label in enumerate(classes):
         if label == -1:
             short_proba = pred_proba[:, index]
@@ -75,74 +79,29 @@ def store_fold_data_ternary(
 
     long_signal = np.where(long_proba > prob_threshold, 1, 0)
     short_signal = np.where(short_proba > prob_threshold, -1, 0)
-    spread = z_test["spread"].to_numpy()
-    long_pnl = long_signal * spread
-    short_pnl = short_signal * spread
 
-    results_log["date"].extend(z_test["date"].to_numpy())
-    for name in (
-        "hour",
-        "year",
-        "month",
-        "quarter",
-        "day_of_week",
-        "day_of_month",
-        "day_of_year",
-        "week_of_year",
-        "is_weekend",
-        "is_holiday",
-    ):
-        results_log[name].extend(X_test[:, feature_names.index(name)])
-
-    results_log["predictions"].extend(pred_class)
-    results_log["actuals"].extend(y_test)
-    results_log["short_probabilities"].extend(short_proba)
-    results_log["neutral_probabilities"].extend(neutral_proba)
-    results_log["long_probabilities"].extend(long_proba)
-    results_log["long_pnl"].extend(long_pnl)
-    results_log["short_pnl"].extend(short_pnl)
-    results_log["pnl"].extend(long_pnl + short_pnl)
+    collector.predictions.extend(pred_class)
+    collector.actuals.extend(target)
+    probabilities = np.column_stack((short_proba, neutral_proba, long_proba))
+    collector.probabilities.extend(probabilities.tolist())
+    _store_trading_results(collector, metadata, long_signal, short_signal)
 
 
 def store_fold_data_chain(
-    results_log,
+    collector: ResultsCollector,
     model,
-    X_test,
-    y_test,
-    z_test,
-    feature_names,
+    features,
+    target,
+    metadata,
     *,
     prob_threshold=0.55,
 ):
-    pred_class = model.predict(X_test)
-    pred_proba = model.predict_proba(X_test)
+    pred_class = model.predict(features)
+    pred_proba = model.predict_proba(features)
     long_signal = np.where(pred_proba[:, 0] > prob_threshold, 1, 0)
     short_signal = np.where(pred_proba[:, 0] < (1 - prob_threshold), -1, 0)
-    spread = z_test["spread"].to_numpy()
-    long_pnl = long_signal * spread
-    short_pnl = short_signal * spread
 
-    results_log["date"].extend(z_test["date"].to_numpy())
-    for name in (
-        "hour",
-        "year",
-        "month",
-        "quarter",
-        "day_of_week",
-        "day_of_month",
-        "day_of_year",
-        "week_of_year",
-        "is_weekend",
-        "is_holiday",
-    ):
-        results_log[name].extend(X_test[:, feature_names.index(name)])
-
-    results_log["first_stage_pred"].extend(pred_class[:, 0])
-    results_log["second_stage_pred"].extend(pred_class[:, 1])
-    results_log["first_stage_proba"].extend(pred_proba[:, 0])
-    results_log["second_stage_proba"].extend(pred_proba[:, 1])
-    results_log["first_stage_actual"].extend(y_test[:, 0])
-    results_log["second_stage_actual"].extend(y_test[:, 1])
-    results_log["long_pnl"].extend(long_pnl)
-    results_log["short_pnl"].extend(short_pnl)
-    results_log["pnl"].extend(long_pnl + short_pnl)
+    collector.predictions.extend(pred_class.tolist())
+    collector.actuals.extend(target.tolist())
+    collector.probabilities.extend(pred_proba.tolist())
+    _store_trading_results(collector, metadata, long_signal, short_signal)
