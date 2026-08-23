@@ -68,13 +68,13 @@ Run `deactivate` when you want to leave the environment.
 Run the main script without activating the environment:
 
 ```bash
-uv run python main.py --data_path data.csv --model_type lightgbm
+uv run python -m saturn.main --data_path data.csv --model_type lightgbm
 ```
 
 If the environment is already active, run:
 
 ```bash
-python main.py --data_path data.csv --model_type lightgbm
+python -m saturn.main --data_path data.csv --model_type lightgbm
 ```
 
 ## Output
@@ -90,7 +90,7 @@ Both XGBoost and a LightGBM models have been trained and evaluated. The results 
 - Compose preprocessing features in `PreprocessingPipeline`.
 - Adjust hyperparameters in main.py.
 - Add new model wrappers in model.py.
-- Extend reporting in report.py for custom trading KPIs.
+- Extend reporting in `saturn/postprocessing/report.py` for custom trading KPIs.
 
 ## Roadmap / TODO
 
