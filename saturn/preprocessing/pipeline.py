@@ -122,7 +122,10 @@ class PreprocessingPipeline:
         return PreparedDataset(
             features=prepared.select(self.feature_names).to_numpy(),
             target=target,
-            metadata=prepared.select(self.schema.metadata_columns),
+            metadata=prepared.select(
+                pl.col(self.schema.timestamp).alias("timestamp"),
+                pl.col(self.schema.target_source).alias("target_source"),
+            ),
             feature_names=self.feature_names,
         )
 

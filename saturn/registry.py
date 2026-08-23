@@ -1,7 +1,13 @@
 from sklearn.multioutput import ClassifierChain
 
 from .callbacks import store_fold_data, store_fold_data_chain, store_fold_data_ternary
-from .preprocessing import BinaryTarget, ChainTarget, MeanThreshold, TernaryTarget
+from .preprocessing import (
+    BinaryTarget,
+    ChainTarget,
+    DataSchema,
+    MeanThreshold,
+    TernaryTarget,
+)
 
 
 def _xgboost(parameters=None):
@@ -75,19 +81,19 @@ MODEL_REGISTRY = {
 }
 
 
-def _binary_target(data, parameters=None):
+def _binary_target(data, schema, parameters=None):
     return BinaryTarget(**(parameters or {}))
 
 
-def _ternary_target(data, parameters=None):
+def _ternary_target(data, schema, parameters=None):
     return TernaryTarget(**(parameters or {}))
 
 
-def _chain_target(data, parameters=None):
+def _chain_target(data, schema, parameters=None):
     parameters = dict(parameters or {})
     threshold = parameters.pop("activation_threshold", None)
     if threshold is None:
-        threshold = MeanThreshold().calculate(data, "spread")
+        threshold = MeanThreshold().calculate(data, schema.target_source)
     return ChainTarget(activation_threshold=threshold, **parameters)
 
 
@@ -114,9 +120,11 @@ def get_callback(target_type):
     return callback
 
 
-def create_target(target_type, data, parameters=None):
+def create_target(target_type, data, schema, parameters=None):
+    if not isinstance(schema, DataSchema):
+        raise TypeError("schema must be a DataSchema.")
     try:
         builder, _ = TARGET_REGISTRY[target_type]
     except KeyError as error:
         raise ValueError(f"Unsupported target type: {target_type}") from error
-    return builder(data, parameters)
+    return builder(data, schema, parameters)
