@@ -8,9 +8,9 @@ from .types import DataSchema, _duplicates, _normalize_names
 
 
 def _over_time(expression: pl.Expr, schema: DataSchema) -> pl.Expr:
-    if schema.entities:
+    if schema.group_columns:
         return expression.over(
-            partition_by=schema.entities,
+            partition_by=schema.group_columns,
             order_by=schema.timestamp,
         )
     return expression.over(order_by=schema.timestamp)
@@ -141,7 +141,7 @@ class LagFeatures:
         object.__setattr__(self, "lags", lags)
 
     def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
-        return tuple(dict.fromkeys((schema.timestamp, *schema.entities, *self.columns)))
+        return tuple(dict.fromkeys((schema.timestamp, *schema.group_columns, *self.columns)))
 
     def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
         return tuple(
@@ -205,7 +205,7 @@ class RollingFeatures:
         object.__setattr__(self, "statistics", statistics)
 
     def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
-        return tuple(dict.fromkeys((schema.timestamp, *schema.entities, *self.columns)))
+        return tuple(dict.fromkeys((schema.timestamp, *schema.group_columns, *self.columns)))
 
     def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
         return tuple(

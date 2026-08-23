@@ -5,7 +5,7 @@ schema:
   target_source: spread
   target: target
   base_features: [wind, solar, load]
-  entities: []
+  group_columns: []
   rolling_columns: []
   lag_columns: []
 
