@@ -1,8 +1,7 @@
 import argparse
-from collections import defaultdict
+from dataclasses import replace
 
 import holidays
-import pandas as pd
 import polars as pl
 from sklearn.model_selection import TimeSeriesSplit
 
@@ -24,16 +23,16 @@ from saturn.preprocessing import (
     RollingFeatures,
 )
 from saturn.registry import MODEL_REGISTRY, create_model, create_target, get_callback
+from saturn.results import ResultsCollector
 
 
-FEATURE_COLUMNS = ("solar", "wind", "load")
 WINDOW_SIZES = (3, 6, 12, 24, 48, 96)
 LAG_SIZES = (1, 2, 3, 6, 12, 24, 48, 96)
 
 
-def load_data(data_path):
+def load_data(data_path, timestamp_column):
     return pl.read_csv(data_path, try_parse_dates=True).with_columns(
-        pl.col("date").dt.replace_time_zone("UTC")
+        pl.col(timestamp_column).dt.replace_time_zone("UTC")
     )
 
 
@@ -43,6 +42,8 @@ def build_feature_generators(
     use_periodic_features,
     use_rolling_features,
     use_lag_features,
+    rolling_columns,
+    lag_columns,
 ):
     generators = []
     if use_time_features:
@@ -50,9 +51,9 @@ def build_feature_generators(
     if use_periodic_features:
         generators.append(CyclicalTimeFeatures())
     if use_rolling_features:
-        generators.append(RollingFeatures(FEATURE_COLUMNS, WINDOW_SIZES))
+        generators.append(RollingFeatures(rolling_columns, WINDOW_SIZES))
     if use_lag_features:
-        generators.append(LagFeatures(FEATURE_COLUMNS, LAG_SIZES))
+        generators.append(LagFeatures(lag_columns, LAG_SIZES))
     return tuple(generators)
 
 
@@ -63,42 +64,64 @@ def prepare_dataset(
     use_periodic_features,
     use_rolling_features,
     use_lag_features,
+    schema=None,
+    rolling_columns=None,
+    lag_columns=None,
 ):
-    raw_data = load_data(data_path)
-    years = raw_data["date"].dt.year()
-    holiday_dates = tuple(
-        holidays.country_holidays(
-            "DE",
-            years=range(years.min(), years.max() + 1),
-        ).keys()
-    )
+    configured_schema = schema or DataSchema()
+    raw_data = load_data(data_path, configured_schema.timestamp)
+    if schema is None:
+        base_features = tuple(
+            column
+            for column in raw_data.columns
+            if column not in configured_schema.protected_columns
+        )
+        configured_schema = replace(configured_schema, base_features=base_features)
+
+    holiday_dates = ()
+    if use_time_features:
+        years = raw_data[configured_schema.timestamp].dt.year()
+        holiday_dates = tuple(
+            holidays.country_holidays(
+                "DE",
+                years=range(years.min(), years.max() + 1),
+            ).keys()
+        )
+
+    if use_rolling_features and rolling_columns is None:
+        raise ValueError("rolling_columns must be provided when rolling is enabled.")
+    if use_lag_features and lag_columns is None:
+        raise ValueError("lag_columns must be provided when lags are enabled.")
+
     feature_generators = build_feature_generators(
         holiday_dates,
         use_time_features,
         use_periodic_features,
         use_rolling_features,
         use_lag_features,
-    )
-    base_features = tuple(
-        column for column in raw_data.columns if column not in {"date", "spread"}
+        tuple(rolling_columns or ()),
+        tuple(lag_columns or ()),
     )
     pipeline = PreprocessingPipeline(
-        schema=DataSchema(base_features=base_features),
+        schema=configured_schema,
         feature_generators=feature_generators,
-        target_generator=create_target(target_type, raw_data),
+        target_generator=create_target(
+            target_type,
+            raw_data,
+            configured_schema,
+        ),
     )
     return pipeline.prepare(raw_data)
 
 
-def report_results(model, dataset, results_log):
-    results = pd.DataFrame(results_log)
-    make_classification_report(model, results_log)
-    plot_roc_curve(model, results_log)
+def report_results(model, dataset, collector, target_type):
+    make_classification_report(model, collector, target_type)
+    plot_roc_curve(collector, target_type)
     plot_feature_importances(model, dataset.feature_names)
 
-    trading_report = make_trading_report(results)
-    print_trading_report(results, trading_report)
-    plot_cummulative_pnl(results)
+    trading_report = make_trading_report(collector)
+    print_trading_report(collector, trading_report)
+    plot_cummulative_pnl(collector)
 
 
 def main(
@@ -112,25 +135,31 @@ def main(
     target_type="binary",
     n_splits=365,
     test_size=96,
+    schema=None,
+    rolling_columns=None,
+    lag_columns=None,
 ):
     dataset = prepare_dataset(
-        data_path,
-        target_type,
-        use_time_features,
-        use_periodic_features,
-        use_rolling_features,
-        use_lag_features,
+        data_path=data_path,
+        target_type=target_type,
+        use_time_features=use_time_features,
+        use_periodic_features=use_periodic_features,
+        use_rolling_features=use_rolling_features,
+        use_lag_features=use_lag_features,
+        schema=schema,
+        rolling_columns=rolling_columns,
+        lag_columns=lag_columns,
     )
-    results_log = defaultdict(list)
+    collector = ResultsCollector()
     trainer = ClassifierModel(
         dataset,
         model,
         TimeSeriesSplit(n_splits=n_splits, test_size=test_size),
         callback or get_callback(target_type),
-        results_log,
+        collector,
     )
     trainer.train()
-    report_results(model, dataset, results_log)
+    report_results(model, dataset, collector, target_type)
 
 
 def parse_args():
