@@ -19,12 +19,12 @@ def test_data_schema_accepts_config_style_lists_and_custom_column_names():
         target_source="price_delta",
         target="label",
         base_features=["wind", "load"],
-        entities=["market"],
+        group_columns=["market"],
     )
 
     assert schema.metadata_columns == ("timestamp", "price_delta", "market")
     assert schema.base_features == ("wind", "load")
-    assert schema.entities == ("market",)
+    assert schema.group_columns == ("market",)
     assert schema.required_input_columns == (
         "timestamp",
         "price_delta",
@@ -39,9 +39,9 @@ def test_data_schema_rejects_features_with_protected_roles():
         DataSchema(base_features=("wind", "spread"))
 
 
-def test_data_schema_rejects_entities_with_column_roles():
-    with pytest.raises(ValueError, match="entities cannot contain column roles"):
-        DataSchema(entities=("target",))
+def test_data_schema_rejects_group_columns_with_column_roles():
+    with pytest.raises(ValueError, match="group_columns cannot contain column roles"):
+        DataSchema(group_columns=("target",))
 
 def test_prepared_dataset_exposes_stable_feature_names():
     features = np.array([[1.0, 3.0], [2.0, 4.0]])
