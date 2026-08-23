@@ -19,6 +19,7 @@ dependencies = [
     "catboost>=1.2.8,<2.0.0",
     "charset-normalizer>=3.4.3,<4.0.0",
     "polars>=1.43.2,<2.0.0",
+    "pyyaml>=6.0.2,<7.0.0",
 ]
 
 [dependency-groups]
