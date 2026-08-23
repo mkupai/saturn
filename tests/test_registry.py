@@ -7,7 +7,7 @@ from saturn.callbacks import (
     store_fold_data_chain,
     store_fold_data_ternary,
 )
-from saturn.preprocessing import BinaryTarget, ChainTarget, TernaryTarget
+from saturn.preprocessing import BinaryTarget, ChainTarget, DataSchema, TernaryTarget
 
 
 def test_model_registry_passes_parameters_to_the_selected_builder(monkeypatch):
@@ -38,7 +38,7 @@ def test_target_type_selects_the_target_and_callback(
 ):
     data = pl.DataFrame({"spread": [-3.0, -1.0, 1.0, 7.0]})
 
-    target = registry.create_target(target_type, data)
+    target = registry.create_target(target_type, data, DataSchema())
 
     assert isinstance(target, target_class)
     assert registry.get_callback(target_type) is callback
@@ -50,6 +50,7 @@ def test_target_registry_accepts_configurable_parameters():
     target = registry.create_target(
         "ternary",
         pl.DataFrame(),
+        DataSchema(target_source="price_delta"),
         {"lower_threshold": -0.5, "upper_threshold": 0.5},
     )
 
@@ -61,6 +62,6 @@ def test_registry_rejects_unknown_names():
     with pytest.raises(ValueError, match="Unsupported model type"):
         registry.create_model("unknown")
     with pytest.raises(ValueError, match="Unsupported target type"):
-        registry.create_target("unknown", pl.DataFrame())
+        registry.create_target("unknown", pl.DataFrame(), DataSchema())
     with pytest.raises(ValueError, match="Unsupported target type"):
         registry.get_callback("unknown")
