@@ -1,4 +1,3 @@
-from collections import defaultdict
 from collections.abc import Callable
 from typing import Protocol
 
@@ -7,6 +6,7 @@ from sklearn.model_selection import TimeSeriesSplit
 from tqdm import tqdm
 
 from .preprocessing import PreparedDataset
+from .results import ResultsCollector
 
 
 class SkLearnLikeModel(Protocol):
@@ -26,15 +26,16 @@ class ClassifierModel:
         model: SkLearnLikeModel,
         split: TimeSeriesSplit,
         fold_callback: Callable,
-        collector: defaultdict,
+        collector: ResultsCollector,
     ):
         if not isinstance(dataset, PreparedDataset):
             raise TypeError("dataset must be a PreparedDataset.")
+        if not isinstance(collector, ResultsCollector):
+            raise TypeError("collector must be a ResultsCollector.")
 
         self.X = dataset.features
         self.y = dataset.target
         self.z = dataset.metadata
-        self.feature_names = dataset.feature_names
         self.model = model
         self.split = split
         self.callback = fold_callback
@@ -60,7 +61,6 @@ class ClassifierModel:
                 X_test,
                 y_test,
                 self.z[test_index],
-                self.feature_names,
             )
 
     def predict(self, X: np.ndarray):
