@@ -1,9 +1,9 @@
 import argparse
-from dataclasses import replace
 
 import holidays
 import polars as pl
 from sklearn.model_selection import TimeSeriesSplit
+
 
 from .model import ClassifierModel
 from .postprocessing import (
@@ -19,15 +19,14 @@ from .preprocessing import (
     CalendarFeatures,
     CyclicalTimeFeatures,
     DataSchema,
+    FeaturesConfig,
     LagFeatures,
     PreprocessingPipeline,
     RollingFeatures,
+    RunConfig,
+    load_config,
 )
-from .registry import MODEL_REGISTRY, create_model, create_target, get_callback
-
-
-WINDOW_SIZES = (3, 6, 12, 24, 48, 96)
-LAG_SIZES = (1, 2, 3, 6, 12, 24, 48, 96)
+from .registry import create_model, create_target, get_callback
 
 
 def load_data(data_path, timestamp_column):
@@ -36,79 +35,45 @@ def load_data(data_path, timestamp_column):
     )
 
 
-def build_feature_generators(
-    holiday_dates,
-    use_time_features,
-    use_periodic_features,
-    use_rolling_features,
-    use_lag_features,
-    rolling_columns,
-    lag_columns,
-):
+def build_feature_generators(config: FeaturesConfig, schema: DataSchema, raw_data):
     generators = []
-    if use_time_features:
+    if config.calendar:
+        holiday_dates = ()
+        if config.holiday_country is not None:
+            years = raw_data[schema.timestamp].dt.year()
+            holiday_dates = tuple(
+                holidays.country_holidays(
+                    config.holiday_country,
+                    years=range(years.min(), years.max() + 1),
+                ).keys()
+            )
         generators.append(CalendarFeatures(holiday_dates))
-    if use_periodic_features:
+    if config.cyclical:
         generators.append(CyclicalTimeFeatures())
-    if use_rolling_features:
-        generators.append(RollingFeatures(rolling_columns, WINDOW_SIZES))
-    if use_lag_features:
-        generators.append(LagFeatures(lag_columns, LAG_SIZES))
+    if schema.rolling_columns:
+        generators.append(
+            RollingFeatures(
+                schema.rolling_columns,
+                config.rolling_windows,
+                config.rolling_statistics,
+            )
+        )
+    if schema.lag_columns:
+        generators.append(LagFeatures(schema.lag_columns, config.lags))
     return tuple(generators)
 
 
-def prepare_dataset(
-    data_path,
-    target_type,
-    use_time_features,
-    use_periodic_features,
-    use_rolling_features,
-    use_lag_features,
-    schema=None,
-    rolling_columns=None,
-    lag_columns=None,
-):
-    configured_schema = schema or DataSchema()
-    raw_data = load_data(data_path, configured_schema.timestamp)
-    if schema is None:
-        base_features = tuple(
-            column
-            for column in raw_data.columns
-            if column not in configured_schema.protected_columns
-        )
-        configured_schema = replace(configured_schema, base_features=base_features)
-
-    holiday_dates = ()
-    if use_time_features:
-        years = raw_data[configured_schema.timestamp].dt.year()
-        holiday_dates = tuple(
-            holidays.country_holidays(
-                "DE",
-                years=range(years.min(), years.max() + 1),
-            ).keys()
-        )
-
-    if use_rolling_features and rolling_columns is None:
-        raise ValueError("rolling_columns must be provided when rolling is enabled.")
-    if use_lag_features and lag_columns is None:
-        raise ValueError("lag_columns must be provided when lags are enabled.")
-
-    feature_generators = build_feature_generators(
-        holiday_dates,
-        use_time_features,
-        use_periodic_features,
-        use_rolling_features,
-        use_lag_features,
-        tuple(rolling_columns or ()),
-        tuple(lag_columns or ()),
-    )
+def prepare_dataset(config: RunConfig, target_type: str):
+    schema = config.schema
+    raw_data = load_data(config.data_path, schema.timestamp)
     pipeline = PreprocessingPipeline(
-        schema=configured_schema,
-        feature_generators=feature_generators,
+        schema=schema,
+        feature_generators=build_feature_generators(config.features, schema, raw_data),
         target_generator=create_target(
             target_type,
             raw_data,
-            configured_schema,
+            schema,
+            config.target.parameters,
         ),
     )
     return pipeline.prepare(raw_data)
@@ -124,38 +89,22 @@ def report_results(model, dataset, collector, target_type):
     plot_cumulative_pnl(collector)
 
 
-def main(
-    data_path,
-    model,
-    use_time_features=True,
-    use_lag_features=False,
-    use_periodic_features=False,
-    use_rolling_features=False,
-    callback=None,
-    target_type="binary",
-    n_splits=365,
-    test_size=96,
-    schema=None,
-    rolling_columns=None,
-    lag_columns=None,
-):
-    dataset = prepare_dataset(
-        data_path=data_path,
-        target_type=target_type,
-        use_time_features=use_time_features,
-        use_periodic_features=use_periodic_features,
-        use_rolling_features=use_rolling_features,
-        use_lag_features=use_lag_features,
-        schema=schema,
-        rolling_columns=rolling_columns,
-        lag_columns=lag_columns,
+def main(config: RunConfig):
+    model, default_target_type = create_model(
+        config.model.name,
+        config.model.parameters,
     )
+    target_type = config.target.name or default_target_type
+    dataset = prepare_dataset(config, target_type)
     collector = ResultsCollector()
     trainer = ClassifierModel(
         dataset,
         model,
-        TimeSeriesSplit(n_splits=n_splits, test_size=test_size),
-        callback or get_callback(target_type),
+        TimeSeriesSplit(
+            n_splits=config.training.n_splits,
+            test_size=config.training.test_size,
+        ),
+        get_callback(target_type),
         collector,
     )
     trainer.train()
@@ -164,16 +113,10 @@ def main(
 
 def parse_args():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data_path", default="data/data.csv")
-    parser.add_argument(
-        "--model_type",
-        choices=tuple(MODEL_REGISTRY),
-        default="lightgbm",
-    )
+    parser.add_argument("--config", required=True, help="Path to a YAML config file.")
     return parser.parse_args()
 
 
 if __name__ == "__main__":
     args = parse_args()
-    model, target_type = create_model(args.model_type)
-    main(args.data_path, model, target_type=target_type)
+    main(load_config(args.config))
