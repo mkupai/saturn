@@ -6,7 +6,6 @@ from sklearn.model_selection import TimeSeriesSplit
 from tqdm import tqdm
 
 from .preprocessing import PreparedDataset
-from .results import ResultsCollector
 
 
 class SkLearnLikeModel(Protocol):
@@ -26,12 +25,10 @@ class ClassifierModel:
         model: SkLearnLikeModel,
         split: TimeSeriesSplit,
         fold_callback: Callable,
-        collector: ResultsCollector,
+        collector,
     ):
         if not isinstance(dataset, PreparedDataset):
             raise TypeError("dataset must be a PreparedDataset.")
-        if not isinstance(collector, ResultsCollector):
-            raise TypeError("collector must be a ResultsCollector.")
 
         self.X = dataset.features
         self.y = dataset.target

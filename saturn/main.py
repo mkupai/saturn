@@ -5,16 +5,17 @@ import holidays
 import polars as pl
 from sklearn.model_selection import TimeSeriesSplit
 
-from saturn import (
-    ClassifierModel,
+from .model import ClassifierModel
+from .postprocessing import (
+    ResultsCollector,
     make_classification_report,
     make_trading_report,
-    plot_cummulative_pnl,
+    plot_cumulative_pnl,
     plot_feature_importances,
     plot_roc_curve,
     print_trading_report,
 )
-from saturn.preprocessing import (
+from .preprocessing import (
     CalendarFeatures,
     CyclicalTimeFeatures,
     DataSchema,
@@ -22,8 +23,7 @@ from saturn.preprocessing import (
     PreprocessingPipeline,
     RollingFeatures,
 )
-from saturn.registry import MODEL_REGISTRY, create_model, create_target, get_callback
-from saturn.results import ResultsCollector
+from .registry import MODEL_REGISTRY, create_model, create_target, get_callback
 
 
 WINDOW_SIZES = (3, 6, 12, 24, 48, 96)
@@ -121,7 +121,7 @@ def report_results(model, dataset, collector, target_type):
 
     trading_report = make_trading_report(collector)
     print_trading_report(collector, trading_report)
-    plot_cummulative_pnl(collector)
+    plot_cumulative_pnl(collector)
 
 
 def main(
