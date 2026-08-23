@@ -1,6 +1,6 @@
 from sklearn.multioutput import ClassifierChain
 
-from .callbacks import store_fold_data, store_fold_data_chain, store_fold_data_ternary
+from .postprocessing import store_fold_data, store_fold_data_chain, store_fold_data_ternary
 from .preprocessing import (
     BinaryTarget,
     ChainTarget,

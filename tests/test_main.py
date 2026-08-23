@@ -2,9 +2,12 @@ import numpy as np
 import pytest
 
 import saturn.main as main_module
-from saturn.callbacks import store_fold_data, store_fold_data_ternary
+from saturn.postprocessing import (
+    ResultsCollector,
+    store_fold_data,
+    store_fold_data_ternary,
+)
 from saturn.preprocessing import DataSchema, PreparedDataset
-from saturn.results import ResultsCollector
 
 
 class RecordingTrainer:
@@ -35,7 +38,7 @@ def test_binary_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monke
     monkeypatch.setattr(main_module, "plot_feature_importances", lambda *args: None)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
-    monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
+    monkeypatch.setattr(main_module, "plot_cumulative_pnl", lambda frame: None)
 
     main_module.main(data_path=str(data_path), model=object(), target_type="binary")
 
@@ -63,7 +66,7 @@ def test_chain_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monkey
     monkeypatch.setattr(main_module, "plot_feature_importances", lambda *args: None)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
-    monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
+    monkeypatch.setattr(main_module, "plot_cumulative_pnl", lambda frame: None)
 
     main_module.main(data_path=str(data_path), model=object(), target_type="chain")
 
@@ -94,7 +97,7 @@ def test_ternary_main_path_uses_polars_and_the_ternary_callback(tmp_path, monkey
     monkeypatch.setattr(main_module, "plot_feature_importances", lambda *args: None)
     monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
     monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
-    monkeypatch.setattr(main_module, "plot_cummulative_pnl", lambda frame: None)
+    monkeypatch.setattr(main_module, "plot_cumulative_pnl", lambda frame: None)
 
     main_module.main(data_path=str(data_path), model=object(), target_type="ternary")
 
