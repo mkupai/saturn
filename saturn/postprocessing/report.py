@@ -425,7 +425,7 @@ def _print_pnl_group(title, labels, long_pnl, short_pnl, pnl):
     for value in sorted(set(labels)):
         rows = labels == value
         print(
-            f"{str(value):>12} "
+            f"{value!s:>12} "
             f"{long_pnl[rows].sum():>10.2f} "
             f"{short_pnl[rows].sum():>10.2f} "
             f"{pnl[rows].sum():>10.2f}"
