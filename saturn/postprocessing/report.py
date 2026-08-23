@@ -473,7 +473,7 @@ def print_trading_report(collector: ResultsCollector, report: dict):
         _print_pnl_group(title, labels, long_pnl, short_pnl, pnl)
 
 
-def plot_cummulative_pnl(collector: ResultsCollector):
+def plot_cumulative_pnl(collector: ResultsCollector):
     _, _, long_pnl, short_pnl, _ = _trading_arrays(collector)
     fig = go.Figure()
     fig.add_trace(
