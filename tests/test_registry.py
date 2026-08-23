@@ -1,7 +1,7 @@
 import polars as pl
 import pytest
 
-import saturn.registry as registry
+from saturn import registry
 from saturn.postprocessing import (
     store_fold_data,
     store_fold_data_chain,

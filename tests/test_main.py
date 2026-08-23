@@ -14,7 +14,6 @@ from saturn.preprocessing import (
     TargetConfig,
 )
 
-
 BASE_SCHEMA = DataSchema(base_features=("wind", "solar", "load"))
 
 

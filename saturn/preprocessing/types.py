@@ -5,7 +5,6 @@ from typing import Protocol, TypeVar, runtime_checkable
 import numpy as np
 import polars as pl
 
-
 Value = TypeVar("Value", bound=Hashable)
 
 

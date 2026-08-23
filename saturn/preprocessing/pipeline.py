@@ -14,7 +14,6 @@ from .types import (
     _unique,
 )
 
-
 FrameInput = pl.DataFrame | pl.LazyFrame
 
 

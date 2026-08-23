@@ -4,7 +4,6 @@ import holidays
 import polars as pl
 from sklearn.model_selection import TimeSeriesSplit
 
-
 from .model import ClassifierModel
 from .postprocessing import (
     ResultsCollector,
