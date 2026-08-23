@@ -1,7 +1,14 @@
 import numpy as np
 
+from .results import ResultsCollector
 
-def _store_trading_results(results_log, metadata, long_signal, short_signal):
+
+def _store_trading_results(
+    collector: ResultsCollector,
+    metadata,
+    long_signal,
+    short_signal,
+):
     required = {"timestamp", "target_source"}
     missing = required.difference(metadata.columns)
     if missing:
@@ -12,14 +19,16 @@ def _store_trading_results(results_log, metadata, long_signal, short_signal):
     long_pnl = long_signal * target_source
     short_pnl = short_signal * target_source
 
-    results_log["timestamp"].extend(timestamp)
-    results_log["long_pnl"].extend(long_pnl)
-    results_log["short_pnl"].extend(short_pnl)
-    results_log["pnl"].extend(long_pnl + short_pnl)
+    collector.timestamp.extend(timestamp)
+    collector.long_signal.extend(long_signal)
+    collector.short_signal.extend(short_signal)
+    collector.long_pnl.extend(long_pnl)
+    collector.short_pnl.extend(short_pnl)
+    collector.pnl.extend(long_pnl + short_pnl)
 
 
 def store_fold_data(
-    results_log,
+    collector: ResultsCollector,
     model,
     features,
     target,
@@ -32,14 +41,14 @@ def store_fold_data(
     long_signal = np.where(pred_proba > prob_threshold, 1, 0)
     short_signal = np.where(pred_proba < (1 - prob_threshold), -1, 0)
 
-    results_log["predictions"].extend(pred_class)
-    results_log["actuals"].extend(target)
-    results_log["probabilities"].extend(pred_proba)
-    _store_trading_results(results_log, metadata, long_signal, short_signal)
+    collector.predictions.extend(pred_class)
+    collector.actuals.extend(target)
+    collector.probabilities.extend(pred_proba)
+    _store_trading_results(collector, metadata, long_signal, short_signal)
 
 
 def store_fold_data_ternary(
-    results_log,
+    collector: ResultsCollector,
     model,
     features,
     target,
@@ -71,15 +80,15 @@ def store_fold_data_ternary(
     long_signal = np.where(long_proba > prob_threshold, 1, 0)
     short_signal = np.where(short_proba > prob_threshold, -1, 0)
 
-    results_log["predictions"].extend(pred_class)
-    results_log["actuals"].extend(target)
+    collector.predictions.extend(pred_class)
+    collector.actuals.extend(target)
     probabilities = np.column_stack((short_proba, neutral_proba, long_proba))
-    results_log["probabilities"].extend(probabilities.tolist())
-    _store_trading_results(results_log, metadata, long_signal, short_signal)
+    collector.probabilities.extend(probabilities.tolist())
+    _store_trading_results(collector, metadata, long_signal, short_signal)
 
 
 def store_fold_data_chain(
-    results_log,
+    collector: ResultsCollector,
     model,
     features,
     target,
@@ -92,7 +101,7 @@ def store_fold_data_chain(
     long_signal = np.where(pred_proba[:, 0] > prob_threshold, 1, 0)
     short_signal = np.where(pred_proba[:, 0] < (1 - prob_threshold), -1, 0)
 
-    results_log["predictions"].extend(pred_class.tolist())
-    results_log["actuals"].extend(target.tolist())
-    results_log["probabilities"].extend(pred_proba.tolist())
-    _store_trading_results(results_log, metadata, long_signal, short_signal)
+    collector.predictions.extend(pred_class.tolist())
+    collector.actuals.extend(target.tolist())
+    collector.probabilities.extend(pred_proba.tolist())
+    _store_trading_results(collector, metadata, long_signal, short_signal)
