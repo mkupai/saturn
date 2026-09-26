@@ -105,20 +105,28 @@ def main(config: RunConfig):
         config.model.name,
         config.model.parameters,
     )
+    
     target_type = config.target.name or default_target_type
+    
     dataset = prepare_dataset(config, target_type)
+    
+    ts_split = TimeSeriesSplit(
+            n_splits=config.training.n_splits,
+            test_size=config.training.test_size,
+        )
+    
+    callback  = get_callback(target_type)
     collector = ResultsCollector()
+    
     trainer = ClassifierModel(
         dataset,
         model,
-        TimeSeriesSplit(
-            n_splits=config.training.n_splits,
-            test_size=config.training.test_size,
-        ),
-        get_callback(target_type),
+        ts_split,
+        callback,
         collector,
     )
     trainer.train()
+
     report_results(model, dataset, collector, target_type)
 
 
