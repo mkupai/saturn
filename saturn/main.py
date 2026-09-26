@@ -40,12 +40,13 @@ def build_feature_generators(config: FeaturesConfig, schema: DataSchema, raw_dat
         holiday_dates = ()
         if config.holiday_country is not None:
             years = raw_data[schema.timestamp].dt.year()
-            holiday_dates = tuple(
-                holidays.country_holidays(
+            country_holidays = holidays.country_holidays(
                     config.holiday_country,
                     years=range(years.min(), years.max() + 1),
                 ).keys()
-            )
+        
+            holiday_dates = tuple(country_holidays)
+
         generators.append(CalendarFeatures(holiday_dates))
     if config.cyclical:
         generators.append(CyclicalTimeFeatures())
