@@ -64,18 +64,30 @@ def build_feature_generators(config: FeaturesConfig, schema: DataSchema, raw_dat
 
 def prepare_dataset(config: RunConfig, target_type: str):
     schema = config.schema
+
     raw_data = load_data(config.data_path, schema.timestamp)
-    pipeline = PreprocessingPipeline(
-        schema=schema,
-        feature_generators=build_feature_generators(config.features, schema, raw_data),
-        target_generator=create_target(
+    
+    feature_gen = build_feature_generators(
+            config.features, 
+            schema, 
+            raw_data
+        )
+    
+    target_gen = create_target(
             target_type,
             raw_data,
             schema,
             config.target.parameters,
-        ),
+        )
+    
+    pipeline = PreprocessingPipeline(
+        schema=schema,
+        feature_generators=feature_gen,
+        target_generator=target_gen,
     )
-    return pipeline.prepare(raw_data)
+    prepared_data = pipeline.prepare(raw_data)
+
+    return prepared_data
 
 
 def report_results(model, dataset, collector, target_type):
