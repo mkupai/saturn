@@ -14,7 +14,6 @@ from saturn.postprocessing import (
     plot_roc_curve,
     print_trading_report,
     store_fold_data,
-    store_fold_data_chain,
     store_fold_data_ternary,
 )
 from saturn.preprocessing import PreparedDataset
@@ -90,15 +89,6 @@ class BinaryPredictionModel:
     def predict_proba(self, features):
         return np.array([[0.8, 0.2], [0.2, 0.8]])
 
-
-class ChainPredictionModel:
-    def predict(self, features):
-        return np.array([[0, 0], [1, 1]])
-
-    def predict_proba(self, features):
-        return np.array([[0.2, 0.3], [0.8, 0.7]])
-
-
 class TernaryPredictionModel:
     classes_ = np.array([1, -1, 0])
 
@@ -148,25 +138,6 @@ def test_binary_callback_reads_numpy_features_and_polars_metadata():
     assert collector.actuals == [0, 1]
     assert collector.predictions == [0, 1]
     assert collector.pnl == [2.0, 3.0]
-
-
-def test_chain_callback_reads_two_dimensional_numpy_targets():
-    features, metadata = _callback_inputs()
-    collector = ResultsCollector()
-
-    store_fold_data_chain(
-        collector,
-        ChainPredictionModel(),
-        features,
-        np.array([[0, 0], [1, 1]]),
-        metadata,
-    )
-
-    assert collector.actuals == [[0, 0], [1, 1]]
-    assert collector.predictions == [[0, 0], [1, 1]]
-    assert collector.probabilities == [[0.2, 0.3], [0.8, 0.7]]
-    assert collector.pnl == [2.0, 3.0]
-
 
 def test_ternary_callback_uses_named_classes_for_short_and_long_signals():
     features = np.arange(3, dtype=float).reshape(3, 1)

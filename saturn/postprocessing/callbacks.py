@@ -85,23 +85,3 @@ def store_fold_data_ternary(
     probabilities = np.column_stack((short_proba, neutral_proba, long_proba))
     collector.probabilities.extend(probabilities.tolist())
     _store_trading_results(collector, metadata, long_signal, short_signal)
-
-
-def store_fold_data_chain(
-    collector: ResultsCollector,
-    model,
-    features,
-    target,
-    metadata,
-    *,
-    prob_threshold=0.55,
-):
-    pred_class = model.predict(features)
-    pred_proba = model.predict_proba(features)
-    long_signal = np.where(pred_proba[:, 0] > prob_threshold, 1, 0)
-    short_signal = np.where(pred_proba[:, 0] < (1 - prob_threshold), -1, 0)
-
-    collector.predictions.extend(pred_class.tolist())
-    collector.actuals.extend(target.tolist())
-    collector.probabilities.extend(pred_proba.tolist())
-    _store_trading_results(collector, metadata, long_signal, short_signal)
