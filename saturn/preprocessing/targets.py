@@ -179,37 +179,3 @@ class TernaryTarget:
         return (target.alias(schema.target),)
 
 
-@dataclass(frozen=True, slots=True)
-class ChainTarget:
-    """Create activation and direction labels for a two-stage classifier."""
-
-    activation_threshold: float
-    direction_threshold: float = 0.0
-
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            "activation_threshold",
-            _finite_number(self.activation_threshold, "activation_threshold"),
-        )
-        object.__setattr__(
-            self,
-            "direction_threshold",
-            _finite_number(self.direction_threshold, "direction_threshold"),
-        )
-
-    def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
-        return (schema.target_source,)
-
-    def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
-        return (f"{schema.target}_1", f"{schema.target}_2")
-
-    def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
-        source = pl.col(schema.target_source)
-        activation = _binary_label(source > self.activation_threshold)
-        direction = _binary_label(source > self.direction_threshold)
-        first_stage, second_stage = self.output_columns(schema)
-        return (
-            activation.alias(first_stage),
-            direction.alias(second_stage),
-        )

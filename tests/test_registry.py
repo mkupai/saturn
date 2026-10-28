@@ -7,7 +7,7 @@ from saturn.postprocessing import (
     store_fold_data_chain,
     store_fold_data_ternary,
 )
-from saturn.preprocessing import BinaryTarget, ChainTarget, DataSchema, TernaryTarget
+from saturn.preprocessing import BinaryTarget, DataSchema, TernaryTarget
 
 
 def test_model_registry_passes_parameters_to_the_selected_builder(monkeypatch):
@@ -28,7 +28,6 @@ def test_model_registry_passes_parameters_to_the_selected_builder(monkeypatch):
     [
         ("binary", BinaryTarget, store_fold_data),
         ("ternary", TernaryTarget, store_fold_data_ternary),
-        ("chain", ChainTarget, store_fold_data_chain),
     ],
 )
 def test_target_type_selects_the_target_and_callback(

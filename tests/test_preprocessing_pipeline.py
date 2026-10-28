@@ -7,7 +7,6 @@ import pytest
 from saturn.preprocessing import (
     BinaryTarget,
     CalendarFeatures,
-    ChainTarget,
     CyclicalTimeFeatures,
     DataSchema,
     LagFeatures,
@@ -116,71 +115,7 @@ def test_pipeline_composes_lag_and_rolling_features_in_one_plan():
         ],
     )
     np.testing.assert_array_equal(dataset.target, [0, 1, 0, 1])
-
-
-def test_pipeline_assembles_a_two_dimensional_chain_target():
-    frame = pl.DataFrame(
-        {
-            "date": pl.date_range(
-                datetime.date(2024, 1, 1),
-                datetime.date(2024, 1, 4),
-                eager=True,
-            ),
-            "wind": [1.0, 2.0, 3.0, 4.0],
-            "spread": [-3.0, -1.0, 1.0, 7.0],
-        }
-    )
-    threshold = MeanThreshold().calculate(frame, "spread")
-    pipeline = PreprocessingPipeline(
-        schema=DataSchema(base_features=("wind",)),
-        target_generator=ChainTarget(threshold),
-    )
-
-    dataset = pipeline.prepare(frame)
-
-    assert dataset.target.shape == (4, 2)
-    np.testing.assert_array_equal(
-        dataset.target,
-        [[0, 0], [0, 0], [0, 1], [1, 1]],
-    )
-
-
-def test_chain_threshold_is_calculated_only_from_training_rows():
-    schema = DataSchema(base_features=("wind",))
-    training = pl.DataFrame(
-        {
-            "date": [
-                datetime.datetime(2024, 1, 1),
-                datetime.datetime(2024, 1, 2),
-            ],
-            "wind": [1.0, 2.0],
-            "spread": [-1.0, 1.0],
-        }
-    )
-    validation = pl.DataFrame(
-        {
-            "date": [
-                datetime.datetime(2024, 1, 3),
-                datetime.datetime(2024, 1, 4),
-            ],
-            "wind": [3.0, 4.0],
-            "spread": [2.0, 100.0],
-        }
-    )
-    threshold = MeanThreshold().calculate(training, "spread")
-    pipeline = PreprocessingPipeline(
-        schema=schema,
-        target_generator=ChainTarget(threshold),
-    )
-
-    validation_dataset = pipeline.prepare(validation)
-
-    assert pipeline.target_generator.activation_threshold == 0.0
-    np.testing.assert_array_equal(
-        validation_dataset.target,
-        [[1, 1], [1, 1]],
-    )
-
+    
 
 def test_pipeline_ignores_extra_columns_and_their_missing_values():
     frame = pl.DataFrame(
