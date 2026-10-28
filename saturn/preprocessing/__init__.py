@@ -15,7 +15,6 @@ from .features import (
 from .pipeline import PreprocessingPipeline
 from .targets import (
     BinaryTarget,
-    ChainTarget,
     MeanThreshold,
     MedianThreshold,
     QuantileThreshold,
@@ -27,7 +26,6 @@ from .types import DataSchema, FeatureGenerator, PreparedDataset, TargetGenerato
 __all__ = [
     "BinaryTarget",
     "CalendarFeatures",
-    "ChainTarget",
     "CyclicalTimeFeatures",
     "DataSchema",
     "FeatureGenerator",
