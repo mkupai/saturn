@@ -43,16 +43,6 @@ def test_scalar_targets_apply_the_expected_thresholds(generator, expected):
 
 
 @pytest.mark.parametrize(
-    ("strategy", "threshold_value", "expected_activation"),
-    [
-        (MeanThreshold(), None, [0, 0, 0, 1]),
-        (MedianThreshold(), None, [0, 0, 1, 1]),
-        (QuantileThreshold(0.25), None, [0, 1, 1, 1]),
-        (None, 1.0, [0, 0, 0, 1]),
-    ],
-)
-
-@pytest.mark.parametrize(
     "factory",
     [
         lambda: BinaryTarget(float("nan")),

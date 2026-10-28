@@ -1,5 +1,3 @@
-from sklearn.multioutput import ClassifierChain
-
 from .postprocessing import (
     store_fold_data,
     store_fold_data_ternary,
@@ -59,26 +57,10 @@ def _catboost(parameters=None):
     defaults.update(parameters or {})
     return CatBoostClassifier(**defaults)
 
-
-def _xgboost_chain(parameters=None):
-    return ClassifierChain(estimator=_xgboost(parameters))
-
-
-def _lightgbm_chain(parameters=None):
-    return ClassifierChain(estimator=_lightgbm(parameters))
-
-
-def _catboost_chain(parameters=None):
-    return ClassifierChain(estimator=_catboost(parameters))
-
-
 MODEL_REGISTRY = {
     "xgboost": (_xgboost, "binary"),
     "lightgbm": (_lightgbm, "binary"),
     "catboost": (_catboost, "binary"),
-    "xgboost_chain": (_xgboost_chain, "chain"),
-    "lightgbm_chain": (_lightgbm_chain, "chain"),
-    "catboost_chain": (_catboost_chain, "chain"),
 }
 
 

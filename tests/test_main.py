@@ -64,44 +64,6 @@ def test_binary_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monke
     assert dataset.metadata.columns == ["timestamp", "target_source"]
 
 
-def test_chain_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monkeypatch):
-    data_path = tmp_path / "data.csv"
-    data_path.write_text(
-        "date,wind,solar,load,spread\n"
-        "2024-01-01 00:00:00,1.0,0.0,10.0,-3.0\n"
-        "2024-01-01 01:00:00,2.0,1.0,11.0,-1.0\n"
-        "2024-01-01 02:00:00,3.0,2.0,12.0,1.0\n"
-        "2024-01-01 03:00:00,4.0,3.0,13.0,7.0\n"
-    )
-
-    monkeypatch.setattr(main_module, "ClassifierModel", RecordingTrainer)
-    monkeypatch.setattr(main_module, "make_classification_report", lambda *args: None)
-    monkeypatch.setattr(main_module, "plot_roc_curve", lambda *args: None)
-    monkeypatch.setattr(main_module, "plot_feature_importances", lambda *args: None)
-    monkeypatch.setattr(main_module, "make_trading_report", lambda frame: {})
-    monkeypatch.setattr(main_module, "print_trading_report", lambda frame, report: None)
-    monkeypatch.setattr(main_module, "plot_cumulative_pnl", lambda frame: None)
-    monkeypatch.setattr(main_module, "create_model", lambda *args: (object(), "chain"))
-
-    main_module.main(
-        RunConfig(
-            data_path=data_path,
-            schema=BASE_SCHEMA,
-            target=TargetConfig(name="chain"),
-        )
-    )
-
-    dataset = RecordingTrainer.dataset
-    assert isinstance(dataset, PreparedDataset)
-    assert dataset.feature_names[:3] == ("wind", "solar", "load")
-    assert "hour" in dataset.feature_names
-    np.testing.assert_array_equal(
-        dataset.target,
-        [[0, 0], [0, 0], [0, 1], [1, 1]],
-    )
-    assert dataset.metadata.columns == ["timestamp", "target_source"]
-
-
 def test_ternary_main_path_uses_polars_and_the_ternary_callback(tmp_path, monkeypatch):
     data_path = tmp_path / "data.csv"
     data_path.write_text(
@@ -155,14 +117,11 @@ def test_prepare_dataset_uses_configured_column_names(tmp_path):
         schema=schema,
         features=FeaturesConfig(calendar=False),
     )
-    dataset = main_module.prepare_dataset(config, "chain")
+    dataset = main_module.prepare_dataset(config, "binary")
 
     assert dataset.feature_names == ("wind_forecast",)
     assert dataset.metadata.columns == ["timestamp", "target_source"]
-    np.testing.assert_array_equal(
-        dataset.target,
-        [[0, 0], [0, 0], [1, 1]],
-    )
+    np.testing.assert_array_equal(dataset.target, [0, 0, 1])
 
     class PredictionModel:
         def predict(self, features):
@@ -176,7 +135,7 @@ def test_prepare_dataset_uses_configured_column_names(tmp_path):
         collector,
         PredictionModel(),
         dataset.features,
-        dataset.target[:, 1],
+        dataset.target,
         dataset.metadata,
     )
 
