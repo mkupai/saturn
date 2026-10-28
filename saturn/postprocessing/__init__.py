@@ -1,6 +1,5 @@
 from .callbacks import (
     store_fold_data,
-    store_fold_data_chain,
     store_fold_data_ternary,
 )
 from .report import (
@@ -22,6 +21,5 @@ __all__ = [
     "plot_roc_curve",
     "print_trading_report",
     "store_fold_data",
-    "store_fold_data_chain",
     "store_fold_data_ternary",
 ]

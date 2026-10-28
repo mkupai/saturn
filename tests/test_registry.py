@@ -4,7 +4,6 @@ import pytest
 from saturn import registry
 from saturn.postprocessing import (
     store_fold_data,
-    store_fold_data_chain,
     store_fold_data_ternary,
 )
 from saturn.preprocessing import BinaryTarget, DataSchema, TernaryTarget
@@ -41,9 +40,6 @@ def test_target_type_selects_the_target_and_callback(
 
     assert isinstance(target, target_class)
     assert registry.get_callback(target_type) is callback
-    if target_type == "chain":
-        assert target.activation_threshold == 1.0
-
 
 def test_target_registry_accepts_configurable_parameters():
     target = registry.create_target(

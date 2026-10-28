@@ -12,7 +12,6 @@ from sklearn.metrics import (
     roc_auc_score,
     roc_curve,
 )
-from sklearn.multioutput import ClassifierChain
 
 from .results import ResultsCollector
 
@@ -37,10 +36,7 @@ def make_classification_report(
     save_path=None,
 ):
     _validate_classification_results(collector)
-    if target_type == "chain":
-        report = _make_chain_report(model, collector)
-        default_path = "classification_report_chain.txt"
-    elif target_type == "ternary":
+    if target_type == "ternary":
         report = _make_ternary_report(model, collector)
         default_path = "classification_report_ternary.txt"
     elif target_type == "binary":
@@ -106,65 +102,6 @@ def _make_ternary_report(model, collector):
     report += "=" * 40
     return report
 
-
-def _make_chain_report(model, collector):
-    actuals = np.asarray(collector.actuals)
-    predictions = np.asarray(collector.predictions)
-    probabilities = np.asarray(collector.probabilities)
-    y_true_1, y_true_2 = actuals[:, 0], actuals[:, 1]
-    y_pred_1, y_pred_2 = predictions[:, 0], predictions[:, 1]
-    y_prob_1, y_prob_2 = probabilities[:, 0], probabilities[:, 1]
-    stage_1 = _binary_metrics(y_true_1, y_pred_1, y_prob_1)
-    stage_2 = _binary_metrics(y_true_2, y_pred_2, y_prob_2)
-
-    correct_stage_1 = y_true_1 == y_pred_1
-    if correct_stage_1.any():
-        conditional = {
-            "Accuracy": accuracy_score(
-                y_true_2[correct_stage_1], y_pred_2[correct_stage_1]
-            ),
-            "Precision": precision_score(
-                y_true_2[correct_stage_1],
-                y_pred_2[correct_stage_1],
-                zero_division=0,
-            ),
-            "Recall": recall_score(
-                y_true_2[correct_stage_1],
-                y_pred_2[correct_stage_1],
-                zero_division=0,
-            ),
-            "F1": f1_score(
-                y_true_2[correct_stage_1],
-                y_pred_2[correct_stage_1],
-                zero_division=0,
-            ),
-        }
-    else:
-        conditional = dict.fromkeys(("Accuracy", "Precision", "Recall", "F1"), np.nan)
-
-    subset_accuracy = np.logical_and(
-        y_true_1 == y_pred_1,
-        y_true_2 == y_pred_2,
-    ).mean()
-    report = "=" * 50
-    report += f"\nChain Classification Report for {type(model).__name__}:\n"
-    report += "=" * 50
-    report += "\nStage 1 (Spread big enough?):\n"
-    for name, value in stage_1.items():
-        report += f"  {name}: {value:.3f}\n"
-    report += f"  Confusion Matrix:\n{confusion_matrix(y_true_1, y_pred_1)}\n"
-    report += "Stage 2 (Spread direction):\n"
-    for name, value in stage_2.items():
-        report += f"  {name}: {value:.3f}\n"
-    report += f"  Confusion Matrix:\n{confusion_matrix(y_true_2, y_pred_2)}\n"
-    report += "Conditional Stage 2 (only if Stage 1 correct):\n"
-    for name, value in conditional.items():
-        report += f"  {name}: {value:.3f}\n"
-    report += f"Chain-level subset accuracy: {subset_accuracy:.3f}\n"
-    report += "=" * 50
-    return report
-
-
 def _binary_metrics(y_true, y_pred, y_prob):
     return {
         "Accuracy": accuracy_score(y_true, y_pred),
@@ -178,10 +115,7 @@ def _binary_metrics(y_true, y_pred, y_prob):
 
 def plot_roc_curve(collector: ResultsCollector, target_type):
     _validate_classification_results(collector)
-    if target_type == "chain":
-        fig = _chain_roc_plot(collector)
-        title = "Chain ROC Curves"
-    elif target_type == "ternary":
+    if target_type == "ternary":
         fig = _ternary_roc_plot(collector)
         title = "Ternary One-vs-Rest ROC Curves"
     elif target_type == "binary":
@@ -230,31 +164,6 @@ def _binary_roc_plot(collector):
     return fig
 
 
-def _chain_roc_plot(collector):
-    fig = go.Figure()
-    actuals = np.asarray(collector.actuals)
-    probabilities = np.asarray(collector.probabilities)
-    stages = (
-        (0, "Stage 1", "darkorange"),
-        (1, "Stage 2", "seagreen"),
-    )
-    for stage, name, color in stages:
-        actual = actuals[:, stage]
-        probability = probabilities[:, stage]
-        fpr, tpr, _ = roc_curve(actual, probability)
-        auc = roc_auc_score(actual, probability)
-        fig.add_trace(
-            go.Scatter(
-                x=fpr,
-                y=tpr,
-                mode="lines",
-                name=f"{name} ROC (AUC = {auc:.2f})",
-                line=dict(color=color, width=3),
-            )
-        )
-    return fig
-
-
 def _ternary_roc_plot(collector):
     y_true = np.asarray(collector.actuals)
     probabilities = np.asarray(collector.probabilities)
@@ -283,21 +192,7 @@ def _ternary_roc_plot(collector):
     return fig
 
 
-def plot_feature_importances(model, feature_names, top_n=None, sort=None):
-    if isinstance(model, ClassifierChain):
-        for stage, stage_model in enumerate(model.estimators_, start=1):
-            _plot_feature_importance(
-                stage_model,
-                feature_names,
-                stage,
-                top_n,
-                sort,
-            )
-        return
-    _plot_feature_importance(model, feature_names, None, top_n, sort)
-
-
-def _plot_feature_importance(model, feature_names, stage, top_n, sort):
+def plot_feature_importance(model, feature_names, stage, top_n, sort):
     if not hasattr(model, "feature_importances_"):
         raise AttributeError(
             f"Model type '{type(model)}' does not expose feature_importances_."
