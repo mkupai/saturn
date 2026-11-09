@@ -81,9 +81,11 @@ Relative data paths are resolved from the directory containing the config file.
 Set `timezone` in the config to the zone your timestamps are recorded in (for example `Europe/Berlin`). Timestamps without an offset are read as local times in that zone, including the repeated hour when daylight saving ends, so calendar and holiday features follow the local clock. The default is `UTC`.
 
 ## Output
-- Classification report: Accuracy, Precision, Recall, F1, AUC score, Confusion matrix, Log loss.
-- ROC curve plotted with AUC annotation.
-- Trading report: aggregated PnL by day/hour, long/short trade breakdown, Sharpe ratio computed on daily PnL (annualised with 365 days by default).
+Each run is saved to a new folder `runs/<date_time>/`:
+- `report.txt`: classification metrics (accuracy, precision, recall, F1, log loss, AUC, confusion matrix) next to two baselines (always the most common label, same label as the previous step), and the trading report (PnL by hour, weekday and month, long/short breakdown, Sharpe ratio on daily PnL).
+- `predictions.parquet`: one row per tested timestamp with the label, prediction, probabilities, signals and PnL.
+- `roc.html`, `feature_importances.html`, `cumulative_pnl.html`: interactive plots.
+- `config.yaml`: the exact settings used. Model seeds are fixed, so the same config gives the same results.
 
 ## Analysis 
 Both XGBoost and a LightGBM models have been trained and evaluated. The results can be found [here](https://github.com/qmlai/saturn/blob/main/docs/analysis.md)

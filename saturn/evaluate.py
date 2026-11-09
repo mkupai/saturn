@@ -137,11 +137,10 @@ def trading_report(predictions, periods_per_year=365):
     }
 
 
-def print_trading_report(predictions, report):
-    """Print the trading summary, then PnL grouped by hour, weekday, month..."""
-    print("Trading performance")
-    for name, value in report.items():
-        print(f"  {name:<18} {value:>12.2f}")
+def format_trading_report(predictions, report):
+    """The trading summary, then PnL grouped by hour, weekday, month..., as text."""
+    lines = ["Trading performance"]
+    lines += [f"  {name:<18} {value:>12.2f}" for name, value in report.items()]
 
     ts = pl.col("timestamp")
     groupings = {
@@ -158,8 +157,8 @@ def print_trading_report(predictions, report):
             .agg(pl.col("long_pnl", "short_pnl", "pnl").sum())
             .sort("group")
         )
-        print(f"\n{title}")
-        print(table)
+        lines += ["", title, str(table)]
+    return "\n".join(lines)
 
 
 def plot_roc(predictions):
@@ -183,7 +182,7 @@ def plot_roc(predictions):
         yaxis_title="True positive rate",
         template="plotly_white",
     )
-    figure.show()
+    return figure
 
 
 def plot_feature_importances(model, feature_names, top_n=None):
@@ -196,7 +195,7 @@ def plot_feature_importances(model, feature_names, top_n=None):
         )
     )
     figure.update_layout(title="Feature importances", template="plotly_white")
-    figure.show()
+    return figure
 
 
 def plot_cumulative_pnl(predictions):
@@ -209,4 +208,4 @@ def plot_cumulative_pnl(predictions):
             name=f"{side.capitalize()} cumulative PnL",
         )
     figure.update_layout(title="Cumulative PnL", template="plotly_white")
-    figure.show()
+    return figure
