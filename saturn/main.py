@@ -23,7 +23,9 @@ def run(config, show_plots=True, report_path="classification_report.txt"):
     predictions, model = walk_forward(data, feature_names, config)
     predictions = evaluate.add_trading_signals(predictions)
 
-    report = evaluate.classification_report(predictions, type(model).__name__)
+    report = evaluate.classification_report(
+        predictions, type(model).__name__, schema.group_columns
+    )
     print(report)
     Path(report_path).write_text(report)
     evaluate.print_trading_report(predictions, evaluate.trading_report(predictions))

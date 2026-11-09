@@ -122,3 +122,23 @@ def test_plots_build_without_errors(monkeypatch):
 
     assert len(shown) == 3
     assert list(shown[1].data[0].x) == ["solar", "load"]
+
+
+def test_report_shows_baselines():
+    # actual: 1, 1, 1, 0 -> most common label is right 3/4 of the time,
+    # "same as previous" is right 2 out of 3 times.
+    table = predictions([1, 1, 1, 0], [1, 1, 1, 0], [[0.1, 0.9]] * 3 + [[0.9, 0.1]], [0, 1])
+
+    text = evaluate.classification_report(table)
+
+    assert "Always the most common label: 0.750" in text
+    assert "Same label as the previous step: 0.667" in text
+
+
+def test_previous_step_baseline_is_per_group():
+    table = predictions([1, 0, 1, 0], [1, 0, 1, 0], [[0.1, 0.9], [0.9, 0.1]] * 2, [0, 1])
+    table = table.with_columns(market=pl.Series(["A", "B", "A", "B"]))
+
+    # Within each market the label never changes, across rows it always does.
+    assert "previous step: 1.000" in evaluate.classification_report(table, "", ["market"])
+    assert "previous step: 0.000" in evaluate.classification_report(table)
