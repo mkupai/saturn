@@ -4,9 +4,8 @@ import numpy as np
 import plotly.graph_objects as go
 import polars as pl
 import pytest
-from sklearn.model_selection import TimeSeriesSplit
 
-from saturn.model import ClassifierModel
+from saturn.model import ClassifierModel, time_splits
 from saturn.postprocessing import (
     ResultsCollector,
     make_classification_report,
@@ -56,7 +55,7 @@ def test_classifier_model_slices_a_prepared_dataset_with_numpy_indices():
     trainer = ClassifierModel(
         dataset,
         model,
-        TimeSeriesSplit(n_splits=2, test_size=2),
+        time_splits(dataset.metadata["date"], n_splits=2, test_size=2),
         callback,
         ResultsCollector(),
     )
@@ -75,7 +74,7 @@ def test_classifier_model_requires_a_prepared_dataset():
         ClassifierModel(
             np.ones((4, 2)),
             RecordingModel(),
-            TimeSeriesSplit(n_splits=2),
+            [],
             lambda *args: None,
             ResultsCollector(),
         )

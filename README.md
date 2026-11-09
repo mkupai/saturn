@@ -5,7 +5,7 @@ This repository provides a framework to train machine learning classifiers (Ligh
 ## Features
 - Flexible preprocessing pipeline: add time features (hour, day-of-week, etc.), periodic encodings (sine/cosine of seasonal cycles), lagged features, rolling-window features, holiday calendar integration.  
 - Model support: LightGBM, XGBoost, CatBoost, and Custom.  
-- Time series cross-validation using TimeSeriesSplit.  
+- Walk-forward validation over unique timestamps: rows are sorted by time, folds never share a timestamp between train and test (also with several groups), and an optional `embargo` leaves a gap before each test fold.  
 - Reporting: classification metrics (accuracy, precision, recall, F1, AUC, confusion matrix), ROC curve plotting, and trading backtest reports (PnL, long/short performance).  
 
 The preprocessing pipeline will create the classification target automatically.

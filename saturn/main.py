@@ -2,9 +2,8 @@ import argparse
 
 import holidays
 import polars as pl
-from sklearn.model_selection import TimeSeriesSplit
 
-from .model import ClassifierModel
+from .model import ClassifierModel, time_splits
 from .postprocessing import (
     ResultsCollector,
     make_classification_report,
@@ -107,9 +106,11 @@ def main(config: RunConfig):
 
     dataset = prepare_dataset(config, target_type)
 
-    ts_split = TimeSeriesSplit(
+    splits = time_splits(
+        dataset.metadata["timestamp"].to_numpy(),
         n_splits=config.training.n_splits,
         test_size=config.training.test_size,
+        embargo=config.training.embargo,
     )
 
     callback = get_callback(target_type)
@@ -118,7 +119,7 @@ def main(config: RunConfig):
     trainer = ClassifierModel(
         dataset,
         model,
-        ts_split,
+        splits,
         callback,
         collector,
     )
