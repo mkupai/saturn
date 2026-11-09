@@ -24,7 +24,7 @@ model:
   parameters: {}
 
 target:
-  name: null
+  name: binary  # binary or ternary
   parameters: {}
 
 training:
