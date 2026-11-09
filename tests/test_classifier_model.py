@@ -259,3 +259,41 @@ def test_feature_importances_plot_uses_feature_names(monkeypatch):
 
     assert len(shown_figures) == 1
     assert list(shown_figures[0].data[0].x) == ["solar", "load"]
+
+
+def test_sharpe_ratio_is_computed_on_daily_pnl():
+    day = datetime.datetime(2024, 1, 1)
+    hour = datetime.timedelta(hours=1)
+    timestamps = [day, day + hour, day + 24 * hour, day + 25 * hour]
+    timestamps += [day + 48 * hour, day + 49 * hour]
+    pnl = [1.0, 1.0, 2.0, 0.0, -1.0, 4.0]  # daily sums: 2, 2, 3
+    collector = ResultsCollector(
+        timestamp=timestamps,
+        long_signal=[1] * 6,
+        short_signal=[0] * 6,
+        long_pnl=pnl,
+        short_pnl=[0.0] * 6,
+        pnl=pnl,
+    )
+    daily = np.array([2.0, 2.0, 3.0])
+    expected = daily.mean() / daily.std(ddof=1)
+
+    calendar_days = make_trading_report(collector)["sharpe"]
+    trading_days = make_trading_report(collector, periods_per_year=252)["sharpe"]
+
+    assert calendar_days == pytest.approx(expected * np.sqrt(365))
+    assert trading_days == pytest.approx(expected * np.sqrt(252))
+
+
+def test_sharpe_ratio_is_nan_without_daily_variation():
+    day = datetime.datetime(2024, 1, 1)
+    collector = ResultsCollector(
+        timestamp=[day, day + datetime.timedelta(days=1)],
+        long_signal=[1, 1],
+        short_signal=[0, 0],
+        long_pnl=[1.0, 1.0],
+        short_pnl=[0.0, 0.0],
+        pnl=[1.0, 1.0],
+    )
+
+    assert np.isnan(make_trading_report(collector)["sharpe"])

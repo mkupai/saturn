@@ -82,7 +82,7 @@ Relative data paths are resolved from the directory containing the config file.
 ## Output
 - Classification report: Accuracy, Precision, Recall, F1, AUC score, Confusion matrix, Log loss.
 - ROC curve plotted with AUC annotation.
-- Trading report: aggregated PnL by day/hour, long/short trade breakdown, Sharpe ratio metrics.
+- Trading report: aggregated PnL by day/hour, long/short trade breakdown, Sharpe ratio computed on daily PnL (annualised with 365 days by default).
 
 ## Analysis 
 Both XGBoost and a LightGBM models have been trained and evaluated. The results can be found [here](https://github.com/qmlai/saturn/blob/main/docs/analysis.md)
