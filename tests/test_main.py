@@ -12,6 +12,7 @@ from saturn.preprocessing import (
     PreparedDataset,
     RunConfig,
     TargetConfig,
+    TrainingConfig,
 )
 
 BASE_SCHEMA = DataSchema(base_features=("wind", "solar", "load"))
@@ -53,6 +54,7 @@ def test_binary_main_path_uses_the_polars_preprocessing_pipeline(tmp_path, monke
             data_path=data_path,
             schema=BASE_SCHEMA,
             target=TargetConfig(name="binary"),
+            training=TrainingConfig(n_splits=1, test_size=1),
         )
     )
 
@@ -88,6 +90,7 @@ def test_ternary_main_path_uses_polars_and_the_ternary_callback(tmp_path, monkey
             data_path=data_path,
             schema=BASE_SCHEMA,
             target=TargetConfig(name="ternary"),
+            training=TrainingConfig(n_splits=1, test_size=1),
         )
     )
 

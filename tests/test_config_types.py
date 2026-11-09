@@ -23,7 +23,7 @@ def test_run_config_builds_nested_classes_from_a_mapping():
             },
             "model": {"name": "xgboost", "parameters": {"max_depth": 4}},
             "target": {"name": "ternary"},
-            "training": {"n_splits": 10, "test_size": 24},
+            "training": {"n_splits": 10, "test_size": 24, "embargo": 4},
         }
     )
 
@@ -35,6 +35,13 @@ def test_run_config_builds_nested_classes_from_a_mapping():
     assert config.model.parameters == {"max_depth": 4}
     assert config.target.name == "ternary"
     assert config.training.n_splits == 10
+    assert config.training.embargo == 4
+
+
+def test_training_config_defaults_to_no_embargo_and_rejects_negative_values():
+    assert RunConfig().training.embargo == 0
+    with pytest.raises(ValueError, match="embargo"):
+        RunConfig.from_mapping({"training": {"embargo": -1}})
 
 
 def test_load_config_resolves_data_path_from_yaml_directory(tmp_path):

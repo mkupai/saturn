@@ -28,3 +28,4 @@ target:
 training:
   n_splits: 365
   test_size: 96
+  embargo: 0
