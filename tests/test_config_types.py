@@ -65,3 +65,11 @@ def test_load_config_resolves_data_path_from_yaml_directory(tmp_path):
 def test_run_config_rejects_unknown_top_level_fields():
     with pytest.raises(ValueError, match="Unknown configuration fields"):
         RunConfig.from_mapping({"unknown": True})
+
+
+def test_timezone_defaults_to_utc_and_survives_load_config(tmp_path):
+    config_path = tmp_path / "run.yaml"
+    config_path.write_text("data_path: data.csv\ntimezone: Europe/Berlin\n")
+
+    assert RunConfig().timezone == "UTC"
+    assert load_config(config_path).timezone == "Europe/Berlin"

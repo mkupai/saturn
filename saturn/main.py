@@ -27,9 +27,26 @@ from .preprocessing import (
 from .registry import create_model, create_target, get_callback
 
 
-def load_data(data_path, timestamp_column):
-    return pl.read_csv(data_path, try_parse_dates=True).with_columns(
-        pl.col(timestamp_column).dt.replace_time_zone("UTC")
+def load_data(data_path, timestamp_column, timezone="UTC", group_columns=()):
+    """Read the CSV and make the timestamp column timezone-aware.
+
+    Timestamps without an offset are read as local times in ``timezone``.
+    In the autumn daylight-saving change the repeated hour is resolved by
+    order: the first occurrence is the earlier (summer-time) instant, the
+    second the later one. Timestamps with an offset are converted to
+    ``timezone``. Calendar features then follow the local clock.
+    """
+    data = pl.read_csv(data_path, try_parse_dates=True)
+    timestamp = pl.col(timestamp_column)
+    if data.schema[timestamp_column] == pl.Date:
+        data = data.with_columns(timestamp.cast(pl.Datetime))
+    if data.schema[timestamp_column].time_zone is not None:
+        return data.with_columns(timestamp.dt.convert_time_zone(timezone))
+
+    repeated = timestamp.cum_count().over([timestamp_column, *group_columns]) > 1
+    ambiguous = pl.when(repeated).then(pl.lit("latest")).otherwise(pl.lit("earliest"))
+    return data.with_columns(
+        timestamp.dt.replace_time_zone(timezone, ambiguous=ambiguous)
     )
 
 
@@ -65,7 +82,9 @@ def build_feature_generators(config: FeaturesConfig, schema: DataSchema, raw_dat
 def prepare_dataset(config: RunConfig, target_type: str):
     schema = config.schema
 
-    raw_data = load_data(config.data_path, schema.timestamp)
+    raw_data = load_data(
+        config.data_path, schema.timestamp, config.timezone, schema.group_columns
+    )
 
     feature_gen = build_feature_generators(config.features, schema, raw_data)
 
