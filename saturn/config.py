@@ -52,6 +52,7 @@ class Training:
     n_splits: int = 365  # number of walk-forward folds
     test_size: int = 96  # timestamps per test fold
     embargo: int = 0  # timestamps left out between train and test
+    refit_every: int = 1  # retrain every n folds; 7 with daily folds = weekly
 
 
 @dataclass

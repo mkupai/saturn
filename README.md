@@ -6,7 +6,7 @@ This repository provides a framework to train machine learning classifiers (Ligh
 - Features: calendar values and public holidays, sine/cosine encodings, lags and rolling statistics. Rolling windows use past rows only, so the current value never leaks into its own feature.
 - Targets: binary (up/down) or ternary (down/flat/up), made from one source column.
 - Models: LightGBM, XGBoost and CatBoost. The objective (binary or multiclass) follows the number of labels.
-- Walk-forward validation over unique timestamps: rows are sorted by time, folds never share a timestamp between train and test (also with several groups), and an optional `embargo` leaves a gap before each test fold.
+- Walk-forward validation over unique timestamps: rows are sorted by time, folds never share a timestamp between train and test (also with several groups), and an optional `embargo` leaves a gap before each test fold. `refit_every` retrains only every n folds (for example weekly) to save time.
 - Reporting: classification metrics, ROC curves, feature importances and a trading backtest (PnL, long/short breakdown, daily Sharpe ratio).
 
 ## Installation

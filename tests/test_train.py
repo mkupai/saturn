@@ -139,3 +139,28 @@ def test_a_label_missing_from_a_fold_gets_zero_probability(monkeypatch):
     assert predictions["prob_-1"].to_list() == [0.0, 0.0]
     assert predictions["prob_1"].to_list() == [0.7, 0.7]
     assert predictions["predicted"].to_list() == [1, 1]
+
+
+def test_refit_every_retrains_only_every_n_folds(monkeypatch):
+    fits = []
+
+    class CountingModel:
+        def __init__(self, n_classes):
+            pass
+
+        def fit(self, features, labels):
+            fits.append(len(labels))
+
+        def predict_proba(self, features):
+            return np.tile([0.5, 0.5], (len(features), 1))
+
+    monkeypatch.setattr(
+        saturn.train, "make_model", lambda name, n_classes, parameters: CountingModel(n_classes)
+    )
+    data = dataset([0, 1] * 10)
+    config = Config(training=Training(n_splits=5, test_size=2, refit_every=2))
+
+    predictions, _ = walk_forward(data, ["a"], config, show_progress=False)
+
+    assert fits == [10, 14, 18]  # folds 0, 2 and 4 retrain
+    assert predictions.height == 10  # every fold is still predicted
