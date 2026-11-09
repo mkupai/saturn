@@ -138,3 +138,15 @@ def test_previous_step_baseline_is_per_group():
     # Within each market the label never changes, across rows it always does.
     assert "previous step: 1.000" in evaluate.classification_report(table, "", ["market"])
     assert "previous step: 0.000" in evaluate.classification_report(table)
+
+
+def test_trading_report_text_shows_all_24_hours():
+    start = datetime.datetime(2024, 1, 1)
+    hours = [start + datetime.timedelta(hours=h) for h in range(24)]
+    table = evaluate.add_trading_signals(
+        predictions([1] * 24, [1] * 24, [[0.1, 0.9]] * 24, [0, 1], timestamps=hours)
+    )
+
+    text = evaluate.format_trading_report(table, evaluate.trading_report(table))
+
+    assert "…" not in text

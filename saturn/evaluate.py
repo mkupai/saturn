@@ -157,7 +157,8 @@ def format_trading_report(predictions, report):
             .agg(pl.col("long_pnl", "short_pnl", "pnl").sum())
             .sort("group")
         )
-        lines += ["", title, str(table)]
+        with pl.Config(tbl_rows=-1):  # print every row, not a shortened table
+            lines += ["", title, str(table)]
     return "\n".join(lines)
 
 
