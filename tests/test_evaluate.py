@@ -96,19 +96,16 @@ def test_trading_report_counts_trades_and_uses_daily_sharpe():
     assert report["max_drawdown"] == pytest.approx(1.0)
 
 
-def test_print_trading_report_groups_pnl(capsys):
+def test_trading_report_text_groups_pnl():
     table = evaluate.add_trading_signals(predictions([1, 0], [1, 0], [[0.1, 0.9], [0.9, 0.1]], [0, 1]))
 
-    evaluate.print_trading_report(table, evaluate.trading_report(table))
+    text = evaluate.format_trading_report(table, evaluate.trading_report(table))
 
-    output = capsys.readouterr().out
-    assert "By hour of day" in output
-    assert "Weekend vs weekday" in output
+    assert "By hour of day" in text
+    assert "Weekend vs weekday" in text
 
 
-def test_plots_build_without_errors(monkeypatch):
-    shown = []
-    monkeypatch.setattr(go.Figure, "show", lambda figure: shown.append(figure))
+def test_plots_return_figures():
     table = evaluate.add_trading_signals(
         predictions([0, 1, 0, 1], [0, 1, 1, 1], [[0.9, 0.1], [0.2, 0.8], [0.4, 0.6], [0.3, 0.7]], [0, 1])
     )
@@ -116,9 +113,28 @@ def test_plots_build_without_errors(monkeypatch):
     class Model:
         feature_importances_ = np.array([0.2, 0.5, 0.3])
 
-    evaluate.plot_roc(table)
-    evaluate.plot_feature_importances(Model(), ["wind", "solar", "load"], top_n=2)
-    evaluate.plot_cumulative_pnl(table)
+    importances = evaluate.plot_feature_importances(Model(), ["wind", "solar", "load"], top_n=2)
 
-    assert len(shown) == 3
-    assert list(shown[1].data[0].x) == ["solar", "load"]
+    assert isinstance(evaluate.plot_roc(table), go.Figure)
+    assert isinstance(evaluate.plot_cumulative_pnl(table), go.Figure)
+    assert list(importances.data[0].x) == ["solar", "load"]
+
+
+def test_report_shows_baselines():
+    # actual: 1, 1, 1, 0 -> most common label is right 3/4 of the time,
+    # "same as previous" is right 2 out of 3 times.
+    table = predictions([1, 1, 1, 0], [1, 1, 1, 0], [[0.1, 0.9]] * 3 + [[0.9, 0.1]], [0, 1])
+
+    text = evaluate.classification_report(table)
+
+    assert "Always the most common label: 0.750" in text
+    assert "Same label as the previous step: 0.667" in text
+
+
+def test_previous_step_baseline_is_per_group():
+    table = predictions([1, 0, 1, 0], [1, 0, 1, 0], [[0.1, 0.9], [0.9, 0.1]] * 2, [0, 1])
+    table = table.with_columns(market=pl.Series(["A", "B", "A", "B"]))
+
+    # Within each market the label never changes, across rows it always does.
+    assert "previous step: 1.000" in evaluate.classification_report(table, "", ["market"])
+    assert "previous step: 0.000" in evaluate.classification_report(table)

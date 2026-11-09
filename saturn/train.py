@@ -33,11 +33,11 @@ def time_splits(timestamps, n_splits, test_size, embargo=0):
 
 
 def walk_forward(data, feature_names, config, show_progress=True):
-    """Train a fresh model per fold and predict each fold's test rows.
+    """Train a fresh model per fold (or every refit_every folds) and predict.
 
     Returns (predictions, last_model). `predictions` has one row per tested
-    row: timestamp, source (the target source value), actual and predicted
-    label, fold number, and one probability column per label, named
+    row: timestamp, group columns, source (the target source value), actual
+    and predicted label, fold number, and one probability column per label, named
     prob_<label> and ordered from the lowest label to the highest.
     """
     schema, training = config.schema, config.training
@@ -56,12 +56,14 @@ def walk_forward(data, feature_names, config, show_progress=True):
     for fold, (train_rows, test_rows) in enumerate(
         tqdm(splits, desc="Training folds", disable=not show_progress)
     ):
-        # Models want labels 0..K-1: encode the labels seen in this fold.
-        fold_labels, encoded = np.unique(labels[train_rows], return_inverse=True)
-        if len(fold_labels) < 2:
-            raise ValueError(f"Fold {fold} trains on a single label: {fold_labels}.")
-        model = make_model(config.model.name, len(fold_labels), config.model.parameters)
-        model.fit(features[train_rows], encoded)
+        # Retrain every `refit_every` folds; in between, the last model predicts.
+        if fold % training.refit_every == 0:
+            # Models want labels 0..K-1: encode the labels seen in this fold.
+            fold_labels, encoded = np.unique(labels[train_rows], return_inverse=True)
+            if len(fold_labels) < 2:
+                raise ValueError(f"Fold {fold} trains on a single label: {fold_labels}.")
+            model = make_model(config.model.name, len(fold_labels), config.model.parameters)
+            model.fit(features[train_rows], encoded)
 
         # Probabilities for every label; a label missing from the fold gets 0.
         probabilities = np.zeros((len(test_rows), len(all_labels)))
@@ -72,6 +74,7 @@ def walk_forward(data, feature_names, config, show_progress=True):
             data[test_rows]
             .select(
                 pl.col(schema.timestamp).alias("timestamp"),
+                *schema.group_columns,
                 pl.col(schema.target_source).alias("source"),
                 pl.col(schema.target).alias("actual"),
             )

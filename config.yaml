@@ -31,3 +31,4 @@ training:
   n_splits: 365
   test_size: 96
   embargo: 0
+  refit_every: 1  # retrain every n folds, e.g. 7 to retrain weekly

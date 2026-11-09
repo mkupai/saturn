@@ -6,7 +6,7 @@ def make_model(name, n_classes, parameters=None):
 
     The objective is binary for 2 classes and multiclass for more, so the
     same config works for binary and ternary targets. `parameters` from the
-    config override the defaults below.
+    config override the defaults below. Seeds are fixed so runs repeat.
     """
     multiclass = n_classes > 2
     parameters = parameters or {}
@@ -22,6 +22,7 @@ def make_model(name, n_classes, parameters=None):
             "max_depth": 10,
             "n_jobs": 4,
             "verbosity": -1,
+            "random_state": 0,
         }
         return LGBMClassifier(**{**defaults, **parameters})
 
@@ -36,6 +37,7 @@ def make_model(name, n_classes, parameters=None):
             "max_depth": 10,
             "max_delta_step": 1,
             "n_jobs": 4,
+            "random_state": 0,
         }
         return XGBClassifier(**{**defaults, **parameters})
 
@@ -52,6 +54,7 @@ def make_model(name, n_classes, parameters=None):
             "thread_count": 4,
             "verbose": False,
             "allow_writing_files": False,
+            "random_seed": 0,
         }
         return CatBoostClassifier(**{**defaults, **parameters})
 

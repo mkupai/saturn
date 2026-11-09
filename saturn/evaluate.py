@@ -35,8 +35,8 @@ def add_trading_signals(predictions, threshold=0.55):
     ).with_columns(pnl=pl.col("long_pnl") + pl.col("short_pnl"))
 
 
-def classification_report(predictions, model_name=""):
-    """Classification metrics and confusion matrix, as printable text."""
+def classification_report(predictions, model_name="", group_columns=()):
+    """Classification metrics, baselines and confusion matrix, as text."""
     actual = predictions["actual"].to_numpy()
     predicted = predictions["predicted"].to_numpy()
     probabilities = predictions.select(_probability_columns(predictions)).to_numpy()
@@ -66,8 +66,24 @@ def classification_report(predictions, model_name=""):
                 actual, probabilities, labels=labels, multi_class="ovr"
             )
 
+    # Two simple baselines the model's accuracy should beat.
+    previous = pl.col("actual").shift(1)
+    if group_columns:
+        previous = previous.over(group_columns)
+    persistence = predictions.select(actual=pl.col("actual"), previous=previous)
+    persistence = persistence.drop_nulls()
+    most_common = predictions["actual"].mode()[0]
+    baselines = {
+        "Always the most common label": (predictions["actual"] == most_common).mean(),
+        "Same label as the previous step": (
+            persistence["actual"] == persistence["previous"]
+        ).mean(),
+    }
+
     lines = [f"Classification report {model_name}".strip()]
     lines += [f"{name}: {value:.3f}" for name, value in scores.items()]
+    lines.append("Baseline accuracy:")
+    lines += [f"  {name}: {value:.3f}" for name, value in baselines.items()]
     lines.append(f"Labels: {labels}")
     confusion = metrics.confusion_matrix(actual, predicted, labels=labels)
     lines.append(f"Confusion matrix (rows = actual):\n{confusion}")
@@ -121,11 +137,10 @@ def trading_report(predictions, periods_per_year=365):
     }
 
 
-def print_trading_report(predictions, report):
-    """Print the trading summary, then PnL grouped by hour, weekday, month..."""
-    print("Trading performance")
-    for name, value in report.items():
-        print(f"  {name:<18} {value:>12.2f}")
+def format_trading_report(predictions, report):
+    """The trading summary, then PnL grouped by hour, weekday, month..., as text."""
+    lines = ["Trading performance"]
+    lines += [f"  {name:<18} {value:>12.2f}" for name, value in report.items()]
 
     ts = pl.col("timestamp")
     groupings = {
@@ -142,8 +157,8 @@ def print_trading_report(predictions, report):
             .agg(pl.col("long_pnl", "short_pnl", "pnl").sum())
             .sort("group")
         )
-        print(f"\n{title}")
-        print(table)
+        lines += ["", title, str(table)]
+    return "\n".join(lines)
 
 
 def plot_roc(predictions):
@@ -167,7 +182,7 @@ def plot_roc(predictions):
         yaxis_title="True positive rate",
         template="plotly_white",
     )
-    figure.show()
+    return figure
 
 
 def plot_feature_importances(model, feature_names, top_n=None):
@@ -180,7 +195,7 @@ def plot_feature_importances(model, feature_names, top_n=None):
         )
     )
     figure.update_layout(title="Feature importances", template="plotly_white")
-    figure.show()
+    return figure
 
 
 def plot_cumulative_pnl(predictions):
@@ -193,4 +208,4 @@ def plot_cumulative_pnl(predictions):
             name=f"{side.capitalize()} cumulative PnL",
         )
     figure.update_layout(title="Cumulative PnL", template="plotly_white")
-    figure.show()
+    return figure
