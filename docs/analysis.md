@@ -1,133 +1,113 @@
-# Model Performance Summary
+# Model performance: LightGBM, binary target
 
-# AUC XGBoost
-<img width="700" height="500" alt="image" src="https://github.com/user-attachments/assets/546f14af-322e-4600-9314-157bb3df4ff2" />
+LightGBM predicts the sign of the 15-minute spread correctly 55.3% of the time, better than a coin flip (50.1%) but well below simply repeating the previous quarter-hour's sign (75.3%). Its trading signals still earned 494,898 over the 2023 test year, almost two thirds of it from short trades.
 
-# AUC LightGBM
+Run `runs/2026-11-09_21-48-40`: `config.yaml` as in the repository (LightGBM, binary target, wind/solar/load plus calendar features, no lagged spread), 365 daily walk-forward folds of 96 quarter-hours, retrained every fold. XGBoost has not been rerun yet; see [Next steps](#next-steps).
 
-<img width="700" height="500" alt="image" src="https://github.com/user-attachments/assets/48ef27fb-7e19-4075-a6a4-a5f1aca7d096" />
+## Classification
 
-# PnL XGBoost
+| Metric | LightGBM | Always the most common label | Same label as the previous step |
+| --- | --- | --- | --- |
+| Accuracy | 0.553 | 0.501 | **0.753** |
+| Precision | 0.560 | | |
+| Recall | 0.506 | | |
+| F1 | 0.531 | | |
+| Log loss | 0.689 | | |
+| AUC | 0.577 | | |
 
-<img width="1466" height="825" alt="image" src="https://github.com/user-attachments/assets/f7c98453-5ab0-4085-afa4-26bc1f0ac76e" />
+The spread's sign is very persistent: three quarter-hours out of four keep the previous sign. The model does not see the previous spread (`lag_columns` is empty), so it cannot use that. Whether it may depends on when a prediction is made: if the previous quarter-hour's spread is known at that moment, adding `spread` to `lag_columns` is the obvious next step; if trading is day-ahead, the persistence baseline is not available in practice either.
 
-# PnL LightGBM
+![ROC curve](images/lightgbm_roc.png)
 
-<img width="1466" height="825" alt="image" src="https://github.com/user-attachments/assets/bd1c9cac-ffac-42c4-8d1b-8d8336424610" />
+## Trading
 
+Go long when P(up) > 0.55, short when P(down) > 0.55; PnL = signal × spread.
 
+| Metric | Total | Long | Short |
+| --- | --- | --- | --- |
+| Trades | 20,865 | 9,032 | 11,833 |
+| PnL | 494,898 | 176,072 | 318,826 |
+| PnL per trade | 23.72 | 19.49 | 26.94 |
+| Win rate | 57% | 57% | 58% |
 
----
+Sharpe ratio on daily PnL: 6.54 (annualised with 365 days). Maximum drawdown: 19,881. Earlier versions of this page reported a Sharpe ratio of about 1.5; that figure treated every 15-minute row as a day and is not comparable.
 
-## Classification Metrics
-| Metric        | XGBoost | LightGBM |
-|---------------|---------|----------|
-| Accuracy      | **0.57** | 0.56 |
-| Precision     | 0.57 | 0.57 |
-| Recall        | **0.55** | 0.53 |
-| F1 Score      | **0.56** | 0.55 |
-| Logloss       | 0.75 | **0.69** |
-| AUC           | **0.60** | 0.59 |
+![Cumulative PnL](images/lightgbm_cumulative_pnl.png)
 
----
+Short PnL grows fastest from February to May and flattens after October; long PnL has one large jump at the end of June.
 
-## Trading Performance
-| Metric             | XGBoost   | LightGBM   |
-|--------------------|-----------|------------|
-| Total Trades       | **29,898** | 21,802 |
-| Total PnL          | 572,998 | **616,046** |
-| Avg PnL / Trade    | 19.17 | **28.26** |
-| Win Rate (Total)   | **49.4%** | 36.8% |
-| Long Win Rate      | 23.8% | 16.6% |
-| Short Win Rate     | 25.6% | 20.3% |
-| Sharpe Ratio       | 1.32 | **1.52** |
-| Max Drawdown       | 29,697 | **23,929** |
+### By month
 
----
+Q2 is the strongest quarter (211,386) and Q4 the weakest (34,451); short trades lose money in August, November and December.
 
-## PnL by Hour of Day
-| Hour | XGBoost PnL | LightGBM PnL |
-|------|-------------|--------------|
-| 0    | 21,743 | 11,778 |
-| 1    | 5,644  | 8,376 |
-| 2    | 7,453  | 8,535 |
-| 3    | 8,849  | 11,857 |
-| 4    | 7,584  | 2,696 |
-| 5    | 29,367 | 11,121 |
-| 6    | 36,507 | 30,691 |
-| 7    | 38,834 | 38,978 |
-| 8    | 39,025 | 46,189 |
-| 9    | 38,308 | 51,424 |
-| 10   | 79,840 | 87,373 |
-| 11   | 41,194 | 59,230 |
-| 12   | 49,850 | 51,704 |
-| 13   | 35,013 | 36,380 |
-| 14   | 42,416 | 32,029 |
-| 15   | 24,129 | 20,219 |
-| 16   | 4,509  | -6,545 |
-| 17   | -1,191 | 28,104 |
-| 18   | -5,978 | 30,606 |
-| 19   | 26,996 | 16,960 |
-| 20   | 22,785 | 12,165 |
-| 21   | 9,139  | 2,412 |
-| 22   | 13,066 | 7,208 |
-| 23   | -2,085 | 16,556 |
+| Month | Long | Short | Total |
+| --- | --- | --- | --- |
+| Jan | 14,733 | 41,166 | 55,898 |
+| Feb | -140 | 50,548 | 50,407 |
+| Mar | 13,386 | 32,400 | 45,786 |
+| Apr | 20,717 | 94,806 | 115,523 |
+| May | 6,860 | 30,527 | 37,387 |
+| Jun | 53,207 | 5,269 | 58,476 |
+| Jul | 8,505 | 38,153 | 46,658 |
+| Aug | 15,543 | -4,005 | 11,539 |
+| Sep | 3,355 | 35,419 | 38,774 |
+| Oct | 10,795 | 7,479 | 18,274 |
+| Nov | 16,172 | -2,933 | 13,239 |
+| Dec | 12,940 | -10,002 | 2,938 |
 
----
+### By hour of day (UTC)
 
-## PnL by Day of Week
-| Day | XGBoost PnL | LightGBM PnL |
-|-----|-------------|--------------|
-| Mon | 125,098 | 130,792 |
-| Tue | 118,699 | 101,937 |
-| Wed | 62,632  | 56,177 |
-| Thu | 107,050 | 107,107 |
-| Fri | 52,871  | 61,572 |
-| Sat | 71,456  | 50,693 |
-| Sun | 35,193  | 107,769 |
+Hours 7–12 earn 305,524, 62% of the total; 16:00 is the only losing hour.
 
----
+| Hour | Long | Short | Total |
+| --- | --- | --- | --- |
+| 0 | 7,794 | 1,329 | 9,123 |
+| 1 | 3,569 | 1,837 | 5,406 |
+| 2 | 3,719 | -2,218 | 1,501 |
+| 3 | 4,059 | 4,641 | 8,700 |
+| 4 | 2,641 | 493 | 3,133 |
+| 5 | 6,144 | 5,757 | 11,900 |
+| 6 | -159 | 4,244 | 4,085 |
+| 7 | 18,677 | 10,194 | 28,871 |
+| 8 | 20,073 | 31,452 | 51,525 |
+| 9 | 10,435 | 38,099 | 48,533 |
+| 10 | 10,949 | 61,813 | 72,762 |
+| 11 | 7,118 | 51,109 | 58,227 |
+| 12 | 17,550 | 28,056 | 45,606 |
+| 13 | 6,801 | 20,681 | 27,483 |
+| 14 | 7,131 | 21,334 | 28,466 |
+| 15 | 2,390 | 6,533 | 8,923 |
+| 16 | -5,070 | 2,229 | -2,842 |
+| 17 | 4,187 | -205 | 3,982 |
+| 18 | 11,550 | 2,906 | 14,456 |
+| 19 | 24,532 | 13,495 | 38,027 |
+| 20 | 5,587 | 5,339 | 10,926 |
+| 21 | 2,650 | -350 | 2,301 |
+| 22 | 3,925 | 5,438 | 9,364 |
+| 23 | -178 | 4,620 | 4,442 |
 
-## PnL by Month
-| Month | XGBoost PnL | LightGBM PnL |
-|-------|-------------|--------------|
-| Jan   | 18,091 | 25,830 |
-| Feb   | 60,340 | 58,753 |
-| Mar   | 40,293 | 45,876 |
-| Apr   | 149,171 | 129,406 |
-| May   | 55,678 | 52,436 |
-| Jun   | 15,424 | 62,403 |
-| Jul   | 56,228 | 57,519 |
-| Aug   | 47,163 | 71,830 |
-| Sep   | 62,212 | 53,801 |
-| Oct   | 12,938 | 7,236 |
-| Nov   | 27,061 | 18,274 |
-| Dec   | 28,401 | 32,681 |
+### By day of week
 
----
+Weekends earn 140,573 (28%) from 2 of 7 days; Tuesday and Sunday are the best days.
 
-## PnL by Quarter
-| Quarter | XGBoost PnL | LightGBM PnL |
-|---------|-------------|--------------|
-| Q1      | 118,723 | 130,459 |
-| Q2      | 220,273 | 244,246 |
-| Q3      | 165,602 | 183,151 |
-| Q4      | 68,400  | 58,191 |
+| Day | Long | Short | Total |
+| --- | --- | --- | --- |
+| Monday | 47,763 | 23,529 | 71,293 |
+| Tuesday | 10,474 | 92,354 | 102,828 |
+| Wednesday | 18,264 | 41,154 | 59,418 |
+| Thursday | 31,023 | 52,211 | 83,235 |
+| Friday | 14,592 | 22,960 | 37,552 |
+| Saturday | 11,658 | 30,188 | 41,845 |
+| Sunday | 42,297 | 56,430 | 98,728 |
 
----
+## Features
 
-## Weekends & Holidays
-| Category  | XGBoost PnL | LightGBM PnL |
-|-----------|-------------|--------------|
-| Weekdays  | 466,349 | 457,584 |
-| Weekends  | 106,650 | 158,462 |
-| Non-Hol.  | 528,933 | 570,801 |
-| Holidays  | 44,065  | 45,245 |
+![Feature importances](images/lightgbm_feature_importances.png)
 
----
+The model splits most on `day_of_year`, ahead of wind, load and solar. With one test year, a feature that marks the position in the year can fit that year's pattern rather than a lasting effect; dropping it is worth testing.
 
-## Key Takeaways
-- **XGBoost** → More trades, higher win rate, but lower efficiency (Sharpe) and higher drawdowns.  
-- **LightGBM** → Fewer trades, lower win rate, but **higher PnL, Sharpe, PnL/trade, and lower drawdowns**.  
-- Both models peak in **Q2** and are strongest during mid-morning hours (9–12h).  
-- Weekends are more profitable under LightGBM, while weekdays dominate for XGBoost.  
+## Next steps
+
+- Decide whether the previous spread is known at prediction time. If yes, add `spread` to `lag_columns` and compare with the 0.753 persistence baseline.
+- Rerun with `model: {name: xgboost}` and add its column to the tables above.
+- Test without `day_of_year` and `day_of_month`.
