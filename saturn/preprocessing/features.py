@@ -141,13 +141,13 @@ class LagFeatures:
         object.__setattr__(self, "lags", lags)
 
     def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
-        return tuple(dict.fromkeys((schema.timestamp, *schema.group_columns, *self.columns)))
+        return tuple(
+            dict.fromkeys((schema.timestamp, *schema.group_columns, *self.columns))
+        )
 
     def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
         return tuple(
-            f"{column}_lag_{lag}"
-            for column in self.columns
-            for lag in self.lags
+            f"{column}_lag_{lag}" for column in self.columns for lag in self.lags
         )
 
     def expressions(self, schema: DataSchema) -> tuple[pl.Expr, ...]:
@@ -176,9 +176,7 @@ class RollingFeatures:
         invalid_windows = [
             window
             for window in windows
-            if isinstance(window, bool)
-            or not isinstance(window, int)
-            or window <= 0
+            if isinstance(window, bool) or not isinstance(window, int) or window <= 0
         ]
         if invalid_windows:
             raise ValueError(
@@ -205,7 +203,9 @@ class RollingFeatures:
         object.__setattr__(self, "statistics", statistics)
 
     def required_columns(self, schema: DataSchema) -> tuple[str, ...]:
-        return tuple(dict.fromkeys((schema.timestamp, *schema.group_columns, *self.columns)))
+        return tuple(
+            dict.fromkeys((schema.timestamp, *schema.group_columns, *self.columns))
+        )
 
     def output_columns(self, schema: DataSchema) -> tuple[str, ...]:
         return tuple(

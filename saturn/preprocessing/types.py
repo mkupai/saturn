@@ -20,7 +20,9 @@ def _duplicates(values: Sequence[Value]) -> list[Value]:
 
 def _normalize_names(names: Sequence[str], field_name: str) -> tuple[str, ...]:
     if isinstance(names, str):
-        raise TypeError(f"{field_name} must be a sequence of column names, not a string.")
+        raise TypeError(
+            f"{field_name} must be a sequence of column names, not a string."
+        )
 
     normalized = tuple(names)
     invalid = [name for name in normalized if not isinstance(name, str) or not name]
@@ -29,7 +31,9 @@ def _normalize_names(names: Sequence[str], field_name: str) -> tuple[str, ...]:
 
     duplicates = _duplicates(normalized)
     if duplicates:
-        raise ValueError(f"{field_name} contains duplicate column names: {duplicates!r}.")
+        raise ValueError(
+            f"{field_name} contains duplicate column names: {duplicates!r}."
+        )
 
     return normalized
 
@@ -52,18 +56,26 @@ class DataSchema:
 
     def __post_init__(self) -> None:
         roles = (self.timestamp, self.target_source, self.target)
-        invalid_roles = [name for name in roles if not isinstance(name, str) or not name]
+        invalid_roles = [
+            name for name in roles if not isinstance(name, str) or not name
+        ]
         if invalid_roles:
-            raise ValueError(f"Column roles must be non-empty strings: {invalid_roles!r}.")
+            raise ValueError(
+                f"Column roles must be non-empty strings: {invalid_roles!r}."
+            )
         if len(set(roles)) != len(roles):
-            raise ValueError("timestamp, target_source, and target must use distinct columns.")
+            raise ValueError(
+                "timestamp, target_source, and target must use distinct columns."
+            )
 
         object.__setattr__(
             self,
             "base_features",
             _normalize_names(self.base_features, "base_features"),
         )
-        object.__setattr__(self, "group_columns", _normalize_names(self.group_columns, "group_columns"))
+        object.__setattr__(
+            self, "group_columns", _normalize_names(self.group_columns, "group_columns")
+        )
         object.__setattr__(
             self,
             "rolling_columns",
@@ -78,16 +90,14 @@ class DataSchema:
         entity_conflicts = [name for name in self.group_columns if name in roles]
         if entity_conflicts:
             raise ValueError(
-                "group_columns cannot contain column roles: "
-                f"{entity_conflicts!r}."
+                f"group_columns cannot contain column roles: {entity_conflicts!r}."
             )
 
         protected = set(self.protected_columns)
         overlap = [name for name in self.base_features if name in protected]
         if overlap:
             raise ValueError(
-                "base_features cannot contain protected columns: "
-                f"{overlap!r}."
+                f"base_features cannot contain protected columns: {overlap!r}."
             )
 
     @property

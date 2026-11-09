@@ -9,11 +9,9 @@ from .preprocessing import PreparedDataset
 
 
 class SkLearnLikeModel(Protocol):
-    def fit(self, X: np.ndarray, y: np.ndarray) -> None:
-        ...
+    def fit(self, X: np.ndarray, y: np.ndarray) -> None: ...
 
-    def predict(self, X: np.ndarray) -> np.ndarray:
-        ...
+    def predict(self, X: np.ndarray) -> np.ndarray: ...
 
 
 class ClassifierModel:

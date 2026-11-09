@@ -75,9 +75,7 @@ def _make_ternary_report(model, collector):
         "Macro Precision": precision_score(
             y_true, y_pred, average="macro", zero_division=0
         ),
-        "Macro Recall": recall_score(
-            y_true, y_pred, average="macro", zero_division=0
-        ),
+        "Macro Recall": recall_score(y_true, y_pred, average="macro", zero_division=0),
         "Macro F1": f1_score(y_true, y_pred, average="macro", zero_division=0),
         "LogLoss": log_loss(y_true, y_prob, labels=(-1, 0, 1)),
     }
@@ -96,11 +94,11 @@ def _make_ternary_report(model, collector):
         report += f"{name}: {value:.3f}\n"
     report += "Labels: short (-1), neutral (0), long (1)\n"
     report += (
-        "Confusion Matrix:\n"
-        f"{confusion_matrix(y_true, y_pred, labels=(-1, 0, 1))}\n"
+        f"Confusion Matrix:\n{confusion_matrix(y_true, y_pred, labels=(-1, 0, 1))}\n"
     )
     report += "=" * 40
     return report
+
 
 def _binary_metrics(y_true, y_pred, y_prob):
     return {
@@ -192,7 +190,7 @@ def _ternary_roc_plot(collector):
     return fig
 
 
-def plot_feature_importance(model, feature_names, stage, top_n, sort):
+def plot_feature_importances(model, feature_names, top_n=None, sort=False):
     if not hasattr(model, "feature_importances_"):
         raise AttributeError(
             f"Model type '{type(model)}' does not expose feature_importances_."
@@ -207,13 +205,10 @@ def plot_feature_importance(model, feature_names, stage, top_n, sort):
         importances = importances[:top_n]
         names = names[:top_n]
 
-    title = "Feature Importances"
-    if stage is not None:
-        title += f" Stage {stage}"
     fig = go.Figure()
     fig.add_trace(go.Bar(x=names, y=importances, marker=dict(color="steelblue")))
     fig.update_layout(
-        title=title,
+        title="Feature Importances",
         xaxis=dict(title="Features", tickangle=45),
         yaxis=dict(title="Importance"),
         bargap=0.4,
@@ -251,9 +246,7 @@ def _trading_arrays(collector):
 
 
 def make_trading_report(collector: ResultsCollector) -> dict:
-    long_signal, short_signal, long_pnl, short_pnl, pnl = _trading_arrays(
-        collector
-    )
+    long_signal, short_signal, long_pnl, short_pnl, pnl = _trading_arrays(collector)
     num_long = np.count_nonzero(long_signal)
     num_short = np.count_nonzero(short_signal)
     num_total = num_long + num_short
@@ -263,21 +256,9 @@ def make_trading_report(collector: ResultsCollector) -> dict:
     avg_long = total_long / num_long if num_long > 0 else 0
     avg_short = total_short / num_short if num_short > 0 else 0
     avg_total = total_pnl / num_total if num_total > 0 else 0
-    win_long = (
-        np.count_nonzero(long_pnl > 0) / num_long
-        if num_long > 0
-        else 0
-    )
-    win_short = (
-        np.count_nonzero(short_pnl > 0) / num_short
-        if num_short > 0
-        else 0
-    )
-    win_total = (
-        np.count_nonzero(pnl > 0) / num_total
-        if num_total > 0
-        else 0
-    )
+    win_long = np.count_nonzero(long_pnl > 0) / num_long if num_long > 0 else 0
+    win_short = np.count_nonzero(short_pnl > 0) / num_short if num_short > 0 else 0
+    win_total = np.count_nonzero(pnl > 0) / num_total if num_total > 0 else 0
     pnl_std = pnl.std(ddof=1) if len(pnl) > 1 else np.nan
     sharpe = pnl.mean() / pnl_std * np.sqrt(365) if pnl_std != 0 else np.nan
     cumulative_pnl = np.cumsum(pnl)

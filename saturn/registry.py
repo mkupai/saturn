@@ -57,6 +57,7 @@ def _catboost(parameters=None):
     defaults.update(parameters or {})
     return CatBoostClassifier(**defaults)
 
+
 MODEL_REGISTRY = {
     "xgboost": (_xgboost, "binary"),
     "lightgbm": (_lightgbm, "binary"),
@@ -70,6 +71,7 @@ def _binary_target(data, schema, parameters=None):
 
 def _ternary_target(data, schema, parameters=None):
     return TernaryTarget(**(parameters or {}))
+
 
 TARGET_REGISTRY = {
     "binary": (_binary_target, store_fold_data),

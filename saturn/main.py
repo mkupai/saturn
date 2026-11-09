@@ -41,10 +41,10 @@ def build_feature_generators(config: FeaturesConfig, schema: DataSchema, raw_dat
         if config.holiday_country is not None:
             years = raw_data[schema.timestamp].dt.year()
             country_holidays = holidays.country_holidays(
-                    config.holiday_country,
-                    years=range(years.min(), years.max() + 1),
-                ).keys()
-        
+                config.holiday_country,
+                years=range(years.min(), years.max() + 1),
+            ).keys()
+
             holiday_dates = tuple(country_holidays)
 
         generators.append(CalendarFeatures(holiday_dates))
@@ -67,20 +67,16 @@ def prepare_dataset(config: RunConfig, target_type: str):
     schema = config.schema
 
     raw_data = load_data(config.data_path, schema.timestamp)
-    
-    feature_gen = build_feature_generators(
-            config.features, 
-            schema, 
-            raw_data
-        )
-    
+
+    feature_gen = build_feature_generators(config.features, schema, raw_data)
+
     target_gen = create_target(
-            target_type,
-            raw_data,
-            schema,
-            config.target.parameters,
-        )
-    
+        target_type,
+        raw_data,
+        schema,
+        config.target.parameters,
+    )
+
     pipeline = PreprocessingPipeline(
         schema=schema,
         feature_generators=feature_gen,
@@ -106,19 +102,19 @@ def main(config: RunConfig):
         config.model.name,
         config.model.parameters,
     )
-    
+
     target_type = config.target.name or default_target_type
-    
+
     dataset = prepare_dataset(config, target_type)
-    
+
     ts_split = TimeSeriesSplit(
-            n_splits=config.training.n_splits,
-            test_size=config.training.test_size,
-        )
-    
-    callback  = get_callback(target_type)
+        n_splits=config.training.n_splits,
+        test_size=config.training.test_size,
+    )
+
+    callback = get_callback(target_type)
     collector = ResultsCollector()
-    
+
     trainer = ClassifierModel(
         dataset,
         model,

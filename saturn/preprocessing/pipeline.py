@@ -178,13 +178,10 @@ class PreprocessingPipeline:
             )
 
         created_columns = (*self.generated_feature_names, *self.target_names)
-        existing_outputs = [
-            name for name in created_columns if name in input_columns
-        ]
+        existing_outputs = [name for name in created_columns if name in input_columns]
         if existing_outputs:
             raise ValueError(
-                "Generated columns already exist in the input: "
-                f"{existing_outputs!r}."
+                f"Generated columns already exist in the input: {existing_outputs!r}."
             )
 
     @staticmethod

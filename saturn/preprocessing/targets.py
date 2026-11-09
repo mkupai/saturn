@@ -177,5 +177,3 @@ class TernaryTarget:
             .otherwise(pl.lit(0, dtype=pl.Int8))
         )
         return (target.alias(schema.target),)
-
-
