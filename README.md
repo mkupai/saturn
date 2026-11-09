@@ -79,6 +79,8 @@ python -m saturn.main --config config.yaml
 
 Relative data paths are resolved from the directory containing the config file.
 
+Set `timezone` in the config to the zone your timestamps are recorded in (for example `Europe/Berlin`). Timestamps without an offset are read as local times in that zone, including the repeated hour when daylight saving ends, so calendar and holiday features follow the local clock. The default is `UTC`.
+
 ## Output
 - Classification report: Accuracy, Precision, Recall, F1, AUC score, Confusion matrix, Log loss.
 - ROC curve plotted with AUC annotation.

@@ -1,3 +1,5 @@
+import datetime
+
 import numpy as np
 
 import saturn.main as main_module
@@ -165,3 +167,45 @@ def test_lag_columns_come_from_the_data_schema(tmp_path):
 
     assert dataset.feature_names == ("wind", "wind_lag_1")
     np.testing.assert_array_equal(dataset.features, [[2.0, 1.0]])
+
+
+def test_load_data_resolves_the_repeated_hour_when_daylight_saving_ends(tmp_path):
+    # 27 Oct 2024 in Berlin: 02:00-02:45 happens twice (CEST, then CET).
+    wall_clock = ["01:45", "02:00", "02:15", "02:30", "02:45"]
+    wall_clock += ["02:00", "02:15", "02:30", "02:45", "03:00"]
+    data_path = tmp_path / "dst.csv"
+    data_path.write_text(
+        "date,spread\n"
+        + "".join(f"2024-10-27 {time}:00,1.0\n" for time in wall_clock)
+    )
+
+    data = main_module.load_data(data_path, "date", "Europe/Berlin")
+
+    utc = data["date"].dt.convert_time_zone("UTC")
+    assert utc[0] == datetime.datetime(2024, 10, 26, 23, 45, tzinfo=datetime.UTC)
+    assert utc[-1] == datetime.datetime(2024, 10, 27, 2, 0, tzinfo=datetime.UTC)
+    assert utc.diff().drop_nulls().unique().to_list() == [
+        datetime.timedelta(minutes=15)
+    ]
+
+
+def test_calendar_features_follow_the_configured_local_timezone(tmp_path):
+    data_path = tmp_path / "christmas.csv"
+    data_path.write_text(
+        "date,wind,spread\n2024-12-25 00:30:00,1.0,1.0\n2024-12-25 01:30:00,2.0,-1.0\n"
+    )
+    config = RunConfig(
+        data_path=data_path,
+        timezone="Europe/Berlin",
+        schema=DataSchema(base_features=("wind",)),
+        features=FeaturesConfig(holiday_country="DE"),
+    )
+
+    dataset = main_module.prepare_dataset(config, "binary")
+
+    names = dataset.feature_names
+    hours = dataset.features[:, names.index("hour")]
+    holidays = dataset.features[:, names.index("is_holiday")]
+    # In UTC these rows would be 23:30 and 00:30 on 24/25 Dec.
+    np.testing.assert_array_equal(hours, [0, 1])
+    np.testing.assert_array_equal(holidays, [1, 1])

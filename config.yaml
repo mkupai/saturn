@@ -1,4 +1,6 @@
 data_path: data/data.csv
+# Timezone of timestamps without an offset, e.g. Europe/Berlin.
+timezone: UTC
 
 schema:
   timestamp: date
