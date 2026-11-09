@@ -196,3 +196,26 @@ def test_pipeline_accepts_only_polars_inputs():
 
     with pytest.raises(TypeError, match="Polars DataFrame or LazyFrame"):
         pipeline.build_plan({})
+
+
+def test_pipeline_returns_rows_in_time_order_with_groups_as_tie_breaker():
+    frame = pl.DataFrame(
+        {
+            "date": [
+                datetime.datetime(2024, 1, 2),
+                datetime.datetime(2024, 1, 1),
+                datetime.datetime(2024, 1, 2),
+                datetime.datetime(2024, 1, 1),
+            ],
+            "market": ["B", "B", "A", "A"],
+            "wind": [4.0, 3.0, 2.0, 1.0],
+            "spread": [1.0, -1.0, 1.0, -1.0],
+        }
+    )
+    pipeline = PreprocessingPipeline(
+        schema=DataSchema(base_features=("wind",), group_columns=("market",))
+    )
+
+    dataset = pipeline.prepare(frame)
+
+    np.testing.assert_array_equal(dataset.features[:, 0], [1.0, 3.0, 2.0, 4.0])

@@ -107,7 +107,11 @@ class PreprocessingPipeline:
                 .drop_nulls()
                 .drop_nans(subset=cs.float())
             )
-        return plan.select(self.output_columns)
+        # Rows in time order (groups as tie-breaker), so row position follows
+        # time for the walk-forward splits.
+        return plan.select(self.output_columns).sort(
+            [self.schema.timestamp, *self.schema.group_columns], maintain_order=True
+        )
 
     def prepare(self, data: FrameInput) -> PreparedDataset:
         """Execute the plan once and assemble arrays for model training."""

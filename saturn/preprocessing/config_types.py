@@ -78,11 +78,18 @@ class TargetConfig:
 class TrainingConfig:
     n_splits: int = 365
     test_size: int = 96
+    embargo: int = 0
 
     def __post_init__(self) -> None:
         for name, value in (("n_splits", self.n_splits), ("test_size", self.test_size)):
             if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
                 raise ValueError(f"training.{name} must be a positive integer.")
+        if (
+            isinstance(self.embargo, bool)
+            or not isinstance(self.embargo, int)
+            or self.embargo < 0
+        ):
+            raise ValueError("training.embargo must be a non-negative integer.")
 
 
 @dataclass(frozen=True, slots=True)

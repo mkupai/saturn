@@ -1,9 +1,8 @@
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Protocol
 
 import numpy as np
 from sklearn.base import BaseEstimator, ClassifierMixin
-from sklearn.model_selection import TimeSeriesSplit
 from tqdm import tqdm
 
 from .preprocessing import PreparedDataset
@@ -49,6 +48,32 @@ class LabelEncodedClassifier(ClassifierMixin, BaseEstimator):
     @property
     def feature_importances_(self) -> np.ndarray:
         return self.estimator_.feature_importances_
+def time_splits(timestamps, n_splits, test_size, embargo=0):
+    """Return walk-forward (train_index, test_index) pairs over unique timestamps.
+
+    The last ``n_splits * test_size`` distinct timestamps are cut into
+    ``n_splits`` consecutive test folds of ``test_size`` timestamps each; a
+    fold contains every row (every group) at those timestamps. Training rows
+    are all rows at least ``embargo`` timestamps before the fold starts, so
+    with several groups the same timestamp never lands in train and test.
+    """
+    unique_times, position = np.unique(np.asarray(timestamps), return_inverse=True)
+    first_test = len(unique_times) - n_splits * test_size
+    if first_test - embargo < 1:
+        raise ValueError(
+            f"Not enough timestamps ({len(unique_times)}) for {n_splits} folds of "
+            f"{test_size} timestamps with an embargo of {embargo}."
+        )
+
+    splits = []
+    for fold in range(n_splits):
+        start = first_test + fold * test_size
+        train_index = np.flatnonzero(position < start - embargo)
+        test_index = np.flatnonzero(
+            (position >= start) & (position < start + test_size)
+        )
+        splits.append((train_index, test_index))
+    return splits
 
 
 class ClassifierModel:
@@ -58,7 +83,7 @@ class ClassifierModel:
         self,
         dataset: PreparedDataset,
         model: SkLearnLikeModel,
-        split: TimeSeriesSplit,
+        splits: Sequence[tuple[np.ndarray, np.ndarray]],
         fold_callback: Callable,
         collector,
     ):
@@ -69,17 +94,17 @@ class ClassifierModel:
         self.y = dataset.target
         self.z = dataset.metadata
         self.model = model
-        self.split = split
+        self.splits = splits
         self.callback = fold_callback
         self.collector = collector
 
     def train(self, show_progress=True):
-        splits = self.split.split(self.X)
+        splits = self.splits
         if show_progress:
             splits = tqdm(
                 splits,
                 desc="Training splits",
-                total=self.split.n_splits,
+                total=len(self.splits),
             )
 
         for train_index, test_index in splits:
