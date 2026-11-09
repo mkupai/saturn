@@ -1,5 +1,13 @@
-.vscode/
+# Python
 __pycache__/
-*.pyc
-*.txt
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Editors
+.vscode/
+
+# Secrets
+.env
 *.env
