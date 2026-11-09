@@ -1,0 +1,141 @@
+import datetime
+
+import numpy as np
+import polars as pl
+import pytest
+from sklearn.model_selection import TimeSeriesSplit
+
+import saturn.train
+from saturn.config import Config, Model, Training
+from saturn.models import make_model
+from saturn.train import time_splits, walk_forward
+
+# Tiny models so the tests are fast.
+FAST = {
+    "lightgbm": {"n_estimators": 5, "min_child_samples": 1},
+    "xgboost": {"n_estimators": 5},
+    "catboost": {"iterations": 5},
+}
+
+
+def days(count):
+    start = datetime.datetime(2024, 1, 1)
+    return np.array([start + datetime.timedelta(days=day) for day in range(count)])
+
+
+def test_single_series_splits_match_sklearn():
+    ours = time_splits(days(10), n_splits=3, test_size=2)
+    expected = TimeSeriesSplit(n_splits=3, test_size=2).split(np.zeros((10, 1)))
+
+    for (train, test), (expected_train, expected_test) in zip(ours, expected, strict=True):
+        np.testing.assert_array_equal(train, expected_train)
+        np.testing.assert_array_equal(test, expected_test)
+
+
+def test_groups_never_share_a_timestamp_between_train_and_test():
+    timestamps = np.repeat(days(6), 2)  # two groups, rows interleaved
+
+    splits = time_splits(timestamps, n_splits=2, test_size=2)
+
+    for train, test in splits:
+        assert timestamps[train].max() < timestamps[test].min()
+    np.testing.assert_array_equal(splits[0][1], [4, 5, 6, 7])
+    np.testing.assert_array_equal(splits[1][1], [8, 9, 10, 11])
+
+
+def test_embargo_leaves_a_gap_before_the_test_block():
+    splits = time_splits(days(10), n_splits=2, test_size=2, embargo=3)
+
+    np.testing.assert_array_equal(splits[0][0], [0, 1, 2])  # days 3-5 left out
+    np.testing.assert_array_equal(splits[0][1], [6, 7])
+
+
+def test_too_few_timestamps_is_an_error():
+    with pytest.raises(ValueError, match="Not enough timestamps"):
+        time_splits(days(5), n_splits=2, test_size=2, embargo=1)
+
+
+@pytest.mark.parametrize(
+    ("name", "n_classes", "setting", "expected"),
+    [
+        ("lightgbm", 2, "objective", "binary"),
+        ("lightgbm", 3, "objective", "multiclass"),
+        ("xgboost", 2, "objective", "binary:logistic"),
+        ("xgboost", 3, "objective", "multi:softprob"),
+        ("catboost", 2, "loss_function", "Logloss"),
+        ("catboost", 3, "loss_function", "MultiClass"),
+    ],
+)
+def test_objective_follows_the_number_of_classes(name, n_classes, setting, expected):
+    assert make_model(name, n_classes).get_params()[setting] == expected
+
+
+def test_config_parameters_override_defaults_and_unknown_models_fail():
+    model = make_model("lightgbm", 3, {"objective": "multiclassova"})
+
+    assert model.get_params()["objective"] == "multiclassova"
+    with pytest.raises(ValueError, match="Unknown model"):
+        make_model("random_forest", 2)
+
+
+def dataset(labels):
+    rng = np.random.default_rng(0)
+    count = len(labels)
+    return pl.DataFrame(
+        {
+            "date": days(count),
+            "spread": rng.normal(size=count),
+            "target": np.asarray(labels, dtype=np.int8),
+            "a": rng.normal(size=count),
+            "b": rng.normal(size=count),
+        }
+    )
+
+
+@pytest.mark.parametrize("model_name", ["lightgbm", "xgboost", "catboost"])
+@pytest.mark.parametrize("label_set", [(0, 1), (-1, 0, 1)])
+def test_walk_forward_with_real_models(model_name, label_set):
+    data = dataset(np.resize(label_set, 60))
+    config = Config(
+        model=Model(name=model_name, parameters=FAST[model_name]),
+        training=Training(n_splits=2, test_size=5),
+    )
+
+    predictions, model = walk_forward(data, ["a", "b"], config, show_progress=False)
+
+    probability_columns = [f"prob_{label}" for label in label_set]
+    assert predictions.columns[:5] == ["timestamp", "source", "actual", "predicted", "fold"]
+    assert predictions.columns[5:] == probability_columns
+    assert predictions.height == 10
+    assert predictions["fold"].to_list() == [0] * 5 + [1] * 5
+    assert set(predictions["predicted"]).issubset(label_set)
+    np.testing.assert_allclose(predictions.select(probability_columns).sum_horizontal(), 1.0)
+    assert len(model.feature_importances_) == 2
+
+
+def test_a_label_missing_from_a_fold_gets_zero_probability(monkeypatch):
+    seen = []
+
+    class TwoClassModel:
+        def __init__(self, n_classes):
+            seen.append(n_classes)
+
+        def fit(self, features, labels):
+            pass
+
+        def predict_proba(self, features):
+            return np.tile([0.3, 0.7], (len(features), 1))
+
+    monkeypatch.setattr(
+        saturn.train, "make_model", lambda name, n_classes, parameters: TwoClassModel(n_classes)
+    )
+    # Label -1 only appears in the last (test) rows.
+    data = dataset([0, 1] * 5 + [-1, -1])
+    config = Config(training=Training(n_splits=1, test_size=2))
+
+    predictions, _ = walk_forward(data, ["a"], config, show_progress=False)
+
+    assert seen == [2]
+    assert predictions["prob_-1"].to_list() == [0.0, 0.0]
+    assert predictions["prob_1"].to_list() == [0.7, 0.7]
+    assert predictions["predicted"].to_list() == [1, 1]

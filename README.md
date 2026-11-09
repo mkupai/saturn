@@ -3,12 +3,11 @@
 This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) on spread data, generate classification reports, and evaluate trading performance using backtests. It is designed for time series classification problems where features include lagged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
 
 ## Features
-- Flexible preprocessing pipeline: add time features (hour, day-of-week, etc.), periodic encodings (sine/cosine of seasonal cycles), lagged features, rolling-window features, holiday calendar integration.  
-- Model support: LightGBM, XGBoost, CatBoost, and Custom. Every model works with binary and ternary targets: labels are encoded internally and the objective (binary or multiclass) is chosen from the classes in each training fold.
-- Walk-forward validation over unique timestamps: rows are sorted by time, folds never share a timestamp between train and test (also with several groups), and an optional `embargo` leaves a gap before each test fold.  
-- Reporting: classification metrics (accuracy, precision, recall, F1, AUC, confusion matrix), ROC curve plotting, and trading backtest reports (PnL, long/short performance).  
-
-The preprocessing pipeline will create the classification target automatically.
+- Features: calendar values and public holidays, sine/cosine encodings, lags and rolling statistics. Rolling windows use past rows only, so the current value never leaks into its own feature.
+- Targets: binary (up/down) or ternary (down/flat/up), made from one source column.
+- Models: LightGBM, XGBoost and CatBoost. The objective (binary or multiclass) follows the number of labels.
+- Walk-forward validation over unique timestamps: rows are sorted by time, folds never share a timestamp between train and test (also with several groups), and an optional `embargo` leaves a gap before each test fold.
+- Reporting: classification metrics, ROC curves, feature importances and a trading backtest (PnL, long/short breakdown, daily Sharpe ratio).
 
 ## Installation
 
@@ -90,11 +89,21 @@ Set `timezone` in the config to the zone your timestamps are recorded in (for ex
 Both XGBoost and a LightGBM models have been trained and evaluated. The results can be found [here](https://github.com/qmlai/saturn/blob/main/docs/analysis.md)
 
 
-## Extending
-- Compose preprocessing features in `PreprocessingPipeline`.
-- Adjust model, target, feature, and training settings in the YAML config.
-- Add new model wrappers in model.py.
-- Extend reporting in `saturn/postprocessing/report.py` for custom trading KPIs.
+## How the code is organised
+
+Each file does one step, and `main.py` runs them in order:
+
+| File | What it does |
+| --- | --- |
+| `saturn/config.py` | Settings, one dataclass per section of `config.yaml` |
+| `saturn/data.py` | `load_data`: read the CSV and set the timezone |
+| `saturn/features.py` | `add_calendar`, `add_lags`, `add_rolling`, `add_target`, and `build_dataset` to apply them |
+| `saturn/models.py` | `make_model`: a classifier with the project defaults |
+| `saturn/train.py` | `time_splits` and `walk_forward`: train per fold, return a table of predictions |
+| `saturn/evaluate.py` | Reports and plots computed from that predictions table |
+| `saturn/main.py` | `run`: load, build, train, report |
+
+To add a feature, write an `add_*` function in `features.py` and call it from `build_dataset`. To add a model, add a branch to `make_model`. To add a metric, read the predictions table in `evaluate.py`.
 
 ## Roadmap / TODO
 
