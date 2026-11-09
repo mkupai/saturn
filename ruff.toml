@@ -32,8 +32,8 @@ exclude = [
 line-length = 88
 indent-width = 4
 
-# Assume Python 3.10
-target-version = "py310"
+# Match requires-python in pyproject.toml
+target-version = "py312"
 
 [lint]
 # select = [...]  # See the Default Rules page for the full listing.
