@@ -8,8 +8,7 @@ from saturn.preprocessing import DataSchema, LagFeatures
 
 def test_lag_features_shift_each_column_by_the_configured_rows():
     timestamps = [
-        datetime.datetime(2024, 1, day, tzinfo=datetime.UTC)
-        for day in range(1, 7)
+        datetime.datetime(2024, 1, day, tzinfo=datetime.UTC) for day in range(1, 7)
     ]
     schema = DataSchema(base_features=("wind", "load"))
     generator = LagFeatures(columns=["wind", "load"], lags=[1, 3])

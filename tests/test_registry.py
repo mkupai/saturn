@@ -41,6 +41,7 @@ def test_target_type_selects_the_target_and_callback(
     assert isinstance(target, target_class)
     assert registry.get_callback(target_type) is callback
 
+
 def test_target_registry_accepts_configurable_parameters():
     target = registry.create_target(
         "ternary",

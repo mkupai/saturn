@@ -11,6 +11,7 @@ from saturn.postprocessing import (
     ResultsCollector,
     make_classification_report,
     make_trading_report,
+    plot_feature_importances,
     plot_roc_curve,
     print_trading_report,
     store_fold_data,
@@ -50,9 +51,7 @@ def test_classifier_model_slices_a_prepared_dataset_with_numpy_indices():
     observed_folds = []
 
     def callback(collector, fitted_model, features, target, metadata):
-        observed_folds.append(
-            (features.copy(), target.copy(), metadata.clone())
-        )
+        observed_folds.append((features.copy(), target.copy(), metadata.clone()))
 
     trainer = ClassifierModel(
         dataset,
@@ -88,6 +87,7 @@ class BinaryPredictionModel:
 
     def predict_proba(self, features):
         return np.array([[0.8, 0.2], [0.2, 0.8]])
+
 
 class TernaryPredictionModel:
     classes_ = np.array([1, -1, 0])
@@ -138,6 +138,7 @@ def test_binary_callback_reads_numpy_features_and_polars_metadata():
     assert collector.actuals == [0, 1]
     assert collector.predictions == [0, 1]
     assert collector.pnl == [2.0, 3.0]
+
 
 def test_ternary_callback_uses_named_classes_for_short_and_long_signals():
     features = np.arange(3, dtype=float).reshape(3, 1)
@@ -242,6 +243,19 @@ def test_reports_reject_incomplete_results():
         )
 
     with pytest.raises(ValueError, match="same length"):
-        make_trading_report(
-            ResultsCollector(timestamp=[datetime.datetime(2024, 1, 1)])
-        )
+        make_trading_report(ResultsCollector(timestamp=[datetime.datetime(2024, 1, 1)]))
+
+
+def test_feature_importances_plot_uses_feature_names(monkeypatch):
+    class ImportanceModel:
+        feature_importances_ = np.array([0.2, 0.5, 0.3])
+
+    shown_figures = []
+    monkeypatch.setattr(go.Figure, "show", lambda figure: shown_figures.append(figure))
+
+    plot_feature_importances(
+        ImportanceModel(), ("wind", "solar", "load"), top_n=2, sort=True
+    )
+
+    assert len(shown_figures) == 1
+    assert list(shown_figures[0].data[0].x) == ["solar", "load"]

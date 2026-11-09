@@ -26,9 +26,14 @@ def test_calendar_and_cyclical_features_have_expected_values():
         .collect()
     )
 
-    expected_names = (*calendar.output_columns(schema), *cyclical.output_columns(schema))
+    expected_names = (
+        *calendar.output_columns(schema),
+        *cyclical.output_columns(schema),
+    )
     assert tuple(generated.columns[1:]) == expected_names
-    assert generated.select(calendar.output_columns(schema)).to_dict(as_series=False) == {
+    assert generated.select(calendar.output_columns(schema)).to_dict(
+        as_series=False
+    ) == {
         "hour": [0, 1, 12, 12, 23],
         "year": [2024, 2024, 2024, 2024, 2024],
         "month": [1, 1, 1, 4, 12],

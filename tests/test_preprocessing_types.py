@@ -43,6 +43,7 @@ def test_data_schema_rejects_group_columns_with_column_roles():
     with pytest.raises(ValueError, match="group_columns cannot contain column roles"):
         DataSchema(group_columns=("target",))
 
+
 def test_prepared_dataset_exposes_stable_feature_names():
     features = np.array([[1.0, 3.0], [2.0, 4.0]])
     target = np.array([0, 1])
@@ -62,7 +63,9 @@ def test_prepared_dataset_requires_aligned_row_counts():
     features = np.array([[1.0], [2.0]])
     target = np.array([0, 1, 0])
 
-    with pytest.raises(ValueError, match="features and target must have the same number"):
+    with pytest.raises(
+        ValueError, match="features and target must have the same number"
+    ):
         PreparedDataset(
             features=features,
             target=target,

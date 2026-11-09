@@ -149,9 +149,7 @@ def test_prepare_dataset_uses_configured_column_names(tmp_path):
 def test_lag_columns_come_from_the_data_schema(tmp_path):
     data_path = tmp_path / "data.csv"
     data_path.write_text(
-        "date,wind,spread\n"
-        "2024-01-01 00:00:00,1.0,-1.0\n"
-        "2024-01-01 01:00:00,2.0,1.0\n"
+        "date,wind,spread\n2024-01-01 00:00:00,1.0,-1.0\n2024-01-01 01:00:00,2.0,1.0\n"
     )
 
     config = RunConfig(

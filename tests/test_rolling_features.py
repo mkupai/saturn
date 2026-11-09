@@ -9,8 +9,7 @@ from saturn.preprocessing import DataSchema, RollingFeatures
 
 def test_rolling_features_calculate_each_configured_statistic():
     timestamps = [
-        datetime.datetime(2024, 1, day, tzinfo=datetime.UTC)
-        for day in range(1, 8)
+        datetime.datetime(2024, 1, day, tzinfo=datetime.UTC) for day in range(1, 8)
     ]
     values = [1.0, 4.0, 2.0, 8.0, 5.0, 9.0, 3.0]
     schema = DataSchema(base_features=("wind",))
