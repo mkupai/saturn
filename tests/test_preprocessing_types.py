@@ -44,6 +44,22 @@ def test_data_schema_rejects_group_columns_with_column_roles():
         DataSchema(group_columns=("target",))
 
 
+@pytest.mark.parametrize("field_name", ["rolling_columns", "lag_columns"])
+@pytest.mark.parametrize("column", ["date", "target", "market"])
+def test_data_schema_rejects_role_columns_as_derived_feature_inputs(
+    field_name, column
+):
+    with pytest.raises(ValueError, match=field_name):
+        DataSchema(group_columns=("market",), **{field_name: (column,)})
+
+
+def test_data_schema_allows_past_values_of_the_target_source():
+    schema = DataSchema(rolling_columns=("spread",), lag_columns=("spread",))
+
+    assert schema.rolling_columns == ("spread",)
+    assert schema.lag_columns == ("spread",)
+
+
 def test_prepared_dataset_exposes_stable_feature_names():
     features = np.array([[1.0, 3.0], [2.0, 4.0]])
     target = np.array([0, 1])
