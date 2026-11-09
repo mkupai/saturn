@@ -1,3 +1,6 @@
+from functools import partial
+
+from .model import LabelEncodedClassifier
 from .postprocessing import (
     store_fold_data,
     store_fold_data_ternary,
@@ -9,44 +12,46 @@ from .preprocessing import (
 )
 
 
-def _xgboost(parameters=None):
+def _xgboost_estimator(parameters, n_classes):
     from xgboost import XGBClassifier
 
     defaults = {
-        "objective": "binary:logistic",
-        "eval_metric": "auc",
         "lambda": 0.8,
         "alpha": 0.4,
         "max_depth": 10,
         "max_delta_step": 1,
         "n_jobs": 4,
     }
+    if n_classes > 2:
+        defaults.update(objective="multi:softprob", eval_metric="mlogloss")
+    else:
+        defaults.update(objective="binary:logistic", eval_metric="auc")
     defaults.update(parameters or {})
     return XGBClassifier(**defaults)
 
 
-def _lightgbm(parameters=None):
+def _lightgbm_estimator(parameters, n_classes):
     from lightgbm import LGBMClassifier
 
     defaults = {
-        "objective": "binary",
-        "metric": "auc",
         "lambda_l1": 0.8,
         "lambda_l2": 0.4,
         "max_depth": 10,
         "n_jobs": 4,
         "verbosity": -1,
     }
+    if n_classes > 2:
+        defaults.update(objective="multiclass", metric="multi_logloss")
+    else:
+        defaults.update(objective="binary", metric="auc")
     defaults.update(parameters or {})
     return LGBMClassifier(**defaults)
 
 
-def _catboost(parameters=None):
+def _catboost_estimator(parameters, n_classes):
     from catboost import CatBoostClassifier
 
     defaults = {
-        "loss_function": "Logloss",
-        "eval_metric": "AUC",
         "l2_leaf_reg": 3,
         "depth": 10,
         "boosting_type": "Plain",
@@ -54,8 +59,24 @@ def _catboost(parameters=None):
         "thread_count": 4,
         "verbose": False,
     }
+    if n_classes > 2:
+        defaults.update(loss_function="MultiClass", eval_metric="MultiClass")
+    else:
+        defaults.update(loss_function="Logloss", eval_metric="AUC")
     defaults.update(parameters or {})
     return CatBoostClassifier(**defaults)
+
+
+def _xgboost(parameters=None):
+    return LabelEncodedClassifier(partial(_xgboost_estimator, parameters))
+
+
+def _lightgbm(parameters=None):
+    return LabelEncodedClassifier(partial(_lightgbm_estimator, parameters))
+
+
+def _catboost(parameters=None):
+    return LabelEncodedClassifier(partial(_catboost_estimator, parameters))
 
 
 MODEL_REGISTRY = {
