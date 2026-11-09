@@ -100,6 +100,19 @@ class DataSchema:
                 f"base_features cannot contain protected columns: {overlap!r}."
             )
 
+        # The target source may be lagged or rolled (both only use past rows),
+        # but the timestamp, the generated target and group columns may not.
+        not_derivable = {self.timestamp, self.target, *self.group_columns}
+        for field_name in ("rolling_columns", "lag_columns"):
+            invalid = [
+                name for name in getattr(self, field_name) if name in not_derivable
+            ]
+            if invalid:
+                raise ValueError(
+                    f"{field_name} cannot contain timestamp, target or group "
+                    f"columns: {invalid!r}."
+                )
+
     @property
     def metadata_columns(self) -> tuple[str, ...]:
         return (self.timestamp, self.target_source, *self.group_columns)

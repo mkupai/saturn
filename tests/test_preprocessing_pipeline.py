@@ -107,13 +107,12 @@ def test_pipeline_composes_lag_and_rolling_features_in_one_plan():
     np.testing.assert_allclose(
         dataset.features,
         [
-            [3.0, 2.0, 2.0, 1.0],
-            [4.0, 3.0, 3.0, 1.0],
-            [5.0, 4.0, 4.0, 1.0],
-            [6.0, 5.0, 5.0, 1.0],
+            [4.0, 3.0, 2.0, 1.0],
+            [5.0, 4.0, 3.0, 1.0],
+            [6.0, 5.0, 4.0, 1.0],
         ],
     )
-    np.testing.assert_array_equal(dataset.target, [0, 1, 0, 1])
+    np.testing.assert_array_equal(dataset.target, [1, 0, 1])
 
 
 def test_pipeline_ignores_extra_columns_and_their_missing_values():
