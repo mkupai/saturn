@@ -28,6 +28,12 @@ def _validate_classification_results(collector: ResultsCollector):
         raise ValueError("Actuals and probabilities must have the same length.")
 
 
+def _model_name(model):
+    """Name the fitted estimator, looking through wrappers such as
+    LabelEncodedClassifier that keep it in ``estimator_``."""
+    return type(getattr(model, "estimator_", model)).__name__
+
+
 def make_classification_report(
     model,
     collector: ResultsCollector,
@@ -58,7 +64,7 @@ def _make_binary_report(model, collector):
     metrics = _binary_metrics(y_true, y_pred, y_prob)
 
     report = "=" * 40
-    report += f"\nClassification Report for {type(model).__name__}:\n"
+    report += f"\nClassification Report for {_model_name(model)}:\n"
     for name, value in metrics.items():
         report += f"{name}: {value:.3f}\n"
     report += f"Confusion Matrix:\n{confusion_matrix(y_true, y_pred)}\n"
@@ -89,7 +95,7 @@ def _make_ternary_report(model, collector):
         )
 
     report = "=" * 40
-    report += f"\nTernary Classification Report for {type(model).__name__}:\n"
+    report += f"\nTernary Classification Report for {_model_name(model)}:\n"
     for name, value in metrics.items():
         report += f"{name}: {value:.3f}\n"
     report += "Labels: short (-1), neutral (0), long (1)\n"
