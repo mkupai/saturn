@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +95,7 @@ class TrainingConfig:
 @dataclass(frozen=True, slots=True)
 class RunConfig:
     data_path: Path = Path("data/data.csv")
+    timezone: str = "UTC"
     schema: DataSchema = field(default_factory=DataSchema)
     features: FeaturesConfig = field(default_factory=FeaturesConfig)
     model: ModelConfig = field(default_factory=ModelConfig)
@@ -110,13 +111,22 @@ class RunConfig:
         if not isinstance(values, Mapping):
             raise TypeError("Configuration must be a mapping.")
 
-        allowed = {"data_path", "schema", "features", "model", "target", "training"}
+        allowed = {
+            "data_path",
+            "timezone",
+            "schema",
+            "features",
+            "model",
+            "target",
+            "training",
+        }
         unknown = set(values).difference(allowed)
         if unknown:
             raise ValueError(f"Unknown configuration fields: {sorted(unknown)!r}.")
 
         return cls(
             data_path=values.get("data_path", "data/data.csv"),
+            timezone=values.get("timezone", "UTC"),
             schema=DataSchema(**_section(values, "schema")),
             features=FeaturesConfig(**_section(values, "features")),
             model=ModelConfig(**_section(values, "model")),
@@ -134,14 +144,7 @@ def load_config(path: str | Path) -> RunConfig:
     config = RunConfig.from_mapping(values)
     if config.data_path.is_absolute():
         return config
-    return RunConfig(
-        data_path=config_path.parent / config.data_path,
-        schema=config.schema,
-        features=config.features,
-        model=config.model,
-        target=config.target,
-        training=config.training,
-    )
+    return replace(config, data_path=config_path.parent / config.data_path)
 
 
 __all__ = [
