@@ -28,6 +28,12 @@ def _validate_classification_results(collector: ResultsCollector):
         raise ValueError("Actuals and probabilities must have the same length.")
 
 
+def _model_name(model):
+    """Name the fitted estimator, looking through wrappers such as
+    LabelEncodedClassifier that keep it in ``estimator_``."""
+    return type(getattr(model, "estimator_", model)).__name__
+
+
 def make_classification_report(
     model,
     collector: ResultsCollector,
@@ -58,7 +64,7 @@ def _make_binary_report(model, collector):
     metrics = _binary_metrics(y_true, y_pred, y_prob)
 
     report = "=" * 40
-    report += f"\nClassification Report for {type(model).__name__}:\n"
+    report += f"\nClassification Report for {_model_name(model)}:\n"
     for name, value in metrics.items():
         report += f"{name}: {value:.3f}\n"
     report += f"Confusion Matrix:\n{confusion_matrix(y_true, y_pred)}\n"
@@ -89,7 +95,7 @@ def _make_ternary_report(model, collector):
         )
 
     report = "=" * 40
-    report += f"\nTernary Classification Report for {type(model).__name__}:\n"
+    report += f"\nTernary Classification Report for {_model_name(model)}:\n"
     for name, value in metrics.items():
         report += f"{name}: {value:.3f}\n"
     report += "Labels: short (-1), neutral (0), long (1)\n"
@@ -245,7 +251,7 @@ def _trading_arrays(collector):
     )
 
 
-def make_trading_report(collector: ResultsCollector) -> dict:
+def make_trading_report(collector: ResultsCollector, periods_per_year=365) -> dict:
     long_signal, short_signal, long_pnl, short_pnl, pnl = _trading_arrays(collector)
     num_long = np.count_nonzero(long_signal)
     num_short = np.count_nonzero(short_signal)
@@ -259,8 +265,17 @@ def make_trading_report(collector: ResultsCollector) -> dict:
     win_long = np.count_nonzero(long_pnl > 0) / num_long if num_long > 0 else 0
     win_short = np.count_nonzero(short_pnl > 0) / num_short if num_short > 0 else 0
     win_total = np.count_nonzero(pnl > 0) / num_total if num_total > 0 else 0
-    pnl_std = pnl.std(ddof=1) if len(pnl) > 1 else np.nan
-    sharpe = pnl.mean() / pnl_std * np.sqrt(365) if pnl_std != 0 else np.nan
+    # Sharpe on daily PnL (all rows of a day summed, including days without
+    # trades), annualised with periods_per_year (365, or 252 for trading days).
+    days = np.asarray(collector.timestamp, dtype="datetime64[D]")
+    _, day_index = np.unique(days, return_inverse=True)
+    daily_pnl = np.bincount(day_index, weights=pnl)
+    daily_std = daily_pnl.std(ddof=1) if len(daily_pnl) > 1 else np.nan
+    sharpe = (
+        daily_pnl.mean() / daily_std * np.sqrt(periods_per_year)
+        if daily_std > 0
+        else np.nan
+    )
     cumulative_pnl = np.cumsum(pnl)
     max_drawdown = np.max(np.maximum.accumulate(cumulative_pnl) - cumulative_pnl)
 
