@@ -14,3 +14,6 @@ __pycache__/
 
 # Model training artefacts
 catboost_info/
+
+# Run outputs (saturn.main)
+runs/
