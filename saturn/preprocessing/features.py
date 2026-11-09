@@ -161,7 +161,12 @@ class LagFeatures:
 
 @dataclass(frozen=True, slots=True)
 class RollingFeatures:
-    """Create row-based rolling statistics ordered by timestamp."""
+    """Create row-based rolling statistics ordered by timestamp.
+
+    Each window covers the ``window`` rows *before* the current row, so the
+    current value never contributes to its own feature. This keeps rolling
+    statistics of the target source free of label leakage.
+    """
 
     columns: tuple[str, ...]
     windows: tuple[int, ...]
@@ -219,7 +224,7 @@ class RollingFeatures:
         expressions: list[pl.Expr] = []
         for column in self.columns:
             for window in self.windows:
-                values = pl.col(column)
+                values = pl.col(column).shift(1)
                 rolling = {
                     "mean": values.rolling_mean(window, min_samples=window),
                     "std": values.rolling_std(window, min_samples=window, ddof=1),
