@@ -34,7 +34,10 @@ def run(config, output_dir="runs"):
     report = "\n\n".join(
         [
             evaluate.classification_report(
-                predictions, type(model).__name__, schema.group_columns
+                predictions,
+                type(model).__name__,
+                schema.group_columns,
+                config.target.horizon,
             ),
             evaluate.format_trading_report(
                 predictions, evaluate.trading_report(predictions)

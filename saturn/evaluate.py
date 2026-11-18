@@ -35,7 +35,7 @@ def add_trading_signals(predictions, threshold=0.55):
     ).with_columns(pnl=pl.col("long_pnl") + pl.col("short_pnl"))
 
 
-def classification_report(predictions, model_name="", group_columns=()):
+def classification_report(predictions, model_name="", group_columns=(), horizon=0):
     """Classification metrics, baselines and confusion matrix, as text."""
     actual = predictions["actual"].to_numpy()
     predicted = predictions["predicted"].to_numpy()
@@ -67,7 +67,8 @@ def classification_report(predictions, model_name="", group_columns=()):
             )
 
     # Two simple baselines the model's accuracy should beat.
-    previous = pl.col("actual").shift(1)
+    # The last label known at prediction time is `horizon` steps back.
+    previous = pl.col("actual").shift(max(horizon, 1))
     if group_columns:
         previous = previous.over(group_columns)
     persistence = predictions.select(actual=pl.col("actual"), previous=previous)

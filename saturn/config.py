@@ -44,6 +44,7 @@ class Model:
 @dataclass
 class Target:
     name: str | None = "binary"  # binary or ternary (None means binary)
+    horizon: int = 0  # > 0: label the change over this many rows, not the value
     parameters: dict = field(default_factory=dict)  # thresholds, see add_target
 
 
