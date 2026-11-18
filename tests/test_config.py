@@ -38,6 +38,7 @@ def test_defaults_match_the_spread_setup():
     assert config.timezone == "UTC"
     assert config.schema.target_source == "spread"
     assert config.target.name == "binary"
+    assert config.target.horizon == 0
     assert config.training.embargo == 0
 
 

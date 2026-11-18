@@ -124,13 +124,23 @@ def add_target(
     threshold=0.0,
     lower_threshold=-0.01,
     upper_threshold=0.01,
+    horizon=0,
+    timestamp=None,
+    group_columns=(),
 ):
     """Add the label column `name`, made from the `source` column.
 
     binary:  1 if source > threshold, else 0.
     ternary: 1 above upper_threshold, -1 below lower_threshold, else 0.
+
+    With a horizon, the label is about the change instead: source `horizon`
+    rows later minus source now, within each group. The last `horizon` rows
+    of a group have no future value, so their label is empty.
     """
     value = pl.col(source)
+    if horizon:
+        future = _per_group_in_time_order(value.shift(-horizon), timestamp, group_columns)
+        value = future - value
     if kind == "binary":
         label = (value > threshold).cast(pl.Int8)
     elif kind == "ternary":
@@ -139,7 +149,8 @@ def add_target(
             .then(1)
             .when(value < lower_threshold)
             .then(-1)
-            .otherwise(0)
+            .when(value.is_not_null())
+            .then(0)
             .cast(pl.Int8)
         )
     else:
@@ -155,7 +166,8 @@ def build_dataset(data, config):
     (for example the first rows of a lag), and is sorted by time.
     """
     schema, settings = config.schema, config.features
-    if schema.target_source in schema.base_features:
+    # Without a horizon the current value decides the label, so it cannot be a feature.
+    if not config.target.horizon and schema.target_source in schema.base_features:
         raise ValueError(
             f"{schema.target_source!r} is the target source and cannot be a base "
             "feature: its current value decides the label. Use lag_columns."
@@ -201,6 +213,9 @@ def build_dataset(data, config):
         schema.target_source,
         schema.target,
         config.target.name or "binary",
+        horizon=config.target.horizon,
+        timestamp=schema.timestamp,
+        group_columns=schema.group_columns,
         **config.target.parameters,
     )
 
@@ -211,6 +226,7 @@ def build_dataset(data, config):
         schema.target,
         *feature_names,
     ]
+    columns = list(dict.fromkeys(columns))  # the source may also be a feature
     data = (
         data.select(columns)
         .drop_nulls()

@@ -6,7 +6,7 @@ import pytest
 from sklearn.model_selection import TimeSeriesSplit
 
 import saturn.train
-from saturn.config import Config, Model, Training
+from saturn.config import Config, Model, Target, Training
 from saturn.models import make_model
 from saturn.train import time_splits, walk_forward
 
@@ -164,3 +164,31 @@ def test_refit_every_retrains_only_every_n_folds(monkeypatch):
 
     assert fits == [10, 14, 18]  # folds 0, 2 and 4 retrain
     assert predictions.height == 10  # every fold is still predicted
+
+
+@pytest.mark.parametrize(("embargo", "train_rows"), [(0, 15), (5, 13)])
+def test_embargo_is_at_least_the_horizon(monkeypatch, embargo, train_rows):
+    fits = []
+
+    class CountingModel:
+        def __init__(self, n_classes):
+            pass
+
+        def fit(self, features, labels):
+            fits.append(len(labels))
+
+        def predict_proba(self, features):
+            return np.tile([0.5, 0.5], (len(features), 1))
+
+    monkeypatch.setattr(
+        saturn.train, "make_model", lambda name, n_classes, parameters: CountingModel(n_classes)
+    )
+    config = Config(
+        target=Target(horizon=3),
+        training=Training(n_splits=1, test_size=2, embargo=embargo),
+    )
+
+    # 20 rows, test rows 18-19; a label at row r uses row r + 3.
+    walk_forward(dataset([0, 1] * 10), ["a"], config, show_progress=False)
+
+    assert fits == [train_rows]

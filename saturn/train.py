@@ -48,7 +48,8 @@ def walk_forward(data, feature_names, config, show_progress=True):
         data[schema.timestamp].to_numpy(),
         training.n_splits,
         training.test_size,
-        training.embargo,
+        # A label looks `horizon` rows ahead: keep those rows out of training.
+        max(training.embargo, config.target.horizon),
     )
 
     fold_predictions = []
