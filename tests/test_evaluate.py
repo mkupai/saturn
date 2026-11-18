@@ -150,3 +150,10 @@ def test_trading_report_text_shows_all_24_hours():
     text = evaluate.format_trading_report(table, evaluate.trading_report(table))
 
     assert "…" not in text
+
+
+def test_previous_label_baseline_looks_back_by_the_horizon():
+    table = predictions([1, 0, 1, 0], [1, 0, 1, 0], [[0.1, 0.9], [0.9, 0.1]] * 2, [0, 1])
+
+    assert "previous step: 1.000" in evaluate.classification_report(table, horizon=2)
+    assert "previous step: 0.000" in evaluate.classification_report(table)

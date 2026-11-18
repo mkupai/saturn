@@ -177,3 +177,46 @@ def test_target_source_cannot_be_a_base_feature():
 
     with pytest.raises(ValueError, match="lag_columns"):
         build_dataset(pl.DataFrame({"date": days(1), "spread": [1.0]}), config)
+
+
+def test_with_a_horizon_the_label_is_about_the_change():
+    data = pl.DataFrame({"date": days(5), "y": [1.0, 3.0, 2.0, 2.0, 5.0]})
+
+    def labels(kind, horizon):
+        labelled = add_target(data, "y", "target", kind, horizon=horizon, timestamp="date")
+        return labelled["target"].to_list()
+
+    assert labels("binary", 1) == [1, 0, 0, 1, None]  # changes +2, -1, 0, +3
+    assert labels("binary", 2) == [1, 0, 1, None, None]  # changes +1, -1, +3
+    assert labels("ternary", 1) == [1, -1, 0, 1, None]  # flat within +-0.01
+
+
+def test_horizon_change_is_per_group():
+    data = pl.DataFrame(
+        {
+            "date": [day for day in days(3) for _ in range(2)],
+            "group": ["A", "B"] * 3,
+            "y": [1.0, 10.0, 2.0, 9.0, 3.0, 8.0],  # A rises, B falls
+        }
+    )
+
+    labelled = add_target(
+        data, "y", "target", horizon=1, timestamp="date", group_columns=["group"]
+    )
+
+    assert labelled["target"].to_list() == [1, 0, 1, 0, None, None]
+
+
+def test_with_a_horizon_the_source_may_be_a_feature():
+    raw = pl.DataFrame({"date": days(5), "spread": [1.0, 2.0, 0.0, 4.0, 5.0]})
+    config = Config(
+        schema=Schema(base_features=["spread"]),
+        features=Features(calendar=False),
+        target=Target(horizon=2),
+    )
+
+    data, feature_names = build_dataset(raw, config)
+
+    assert feature_names == ["spread"]
+    assert data.columns == ["date", "spread", "target"]
+    assert data["target"].to_list() == [0, 1, 1]  # 1->0, 2->4, 0->5
