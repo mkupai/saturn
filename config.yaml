@@ -25,6 +25,7 @@ model:
 
 target:
   name: binary  # binary or ternary
+  horizon: 0  # > 0: label the change over this many rows (direction)
   parameters: {}
 
 training:
