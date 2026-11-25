@@ -34,11 +34,9 @@ def test_run_saves_everything_to_a_run_folder(tmp_path, capsys):
         "predictions.parquet",
         "roc.html",
         "feature_importances.html",
-        "cumulative_pnl.html",
     }
     predictions = pl.read_parquet(run_dir / "predictions.parquet")
     assert predictions.height == 16
-    assert {"pnl", "prob_0", "prob_1"} <= set(predictions.columns)
     assert "Baseline accuracy" in (run_dir / "report.txt").read_text()
     assert "timezone: Europe/Berlin" in (run_dir / "config.yaml").read_text()
 

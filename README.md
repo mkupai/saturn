@@ -1,6 +1,6 @@
 # saturn
 
-This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) on time-series data, generate classification reports. It is designed for time series classification problems where features include lagged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
+This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) on time-series data, generate classification reports. It is designed for time series classification problems where features include l  agged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
 
 ## Features
 - Features: calendar values and public holidays, sine/cosine encodings, lags and rolling statistics. Rolling windows use past rows only, so the current value never leaks into its own feature.
@@ -83,8 +83,8 @@ Set `timezone` in the config to the zone your timestamps are recorded in (for ex
 ## Output
 Each run is saved to a new folder `runs/<date_time>/`:
 - `report.txt`: classification metrics (accuracy, precision, recall, F1, log loss, AUC, confusion matrix) next to two baselines (always the most common label, same label as the previous step).
-- `predictions.parquet`: one row per tested timestamp with the label, prediction, probabilities, signals and PnL.
-- `roc.html`, `feature_importances.html`, `cumulative_pnl.html`: interactive plots.
+- `predictions.parquet`: one row per tested timestamp with the label, prediction, probabilities.
+- `roc.html`, `feature_importances.html`: interactive plots.
 - `config.yaml`: the exact settings used. Model seeds are fixed, so the same config gives the same results.
 
 ## Analysis 
