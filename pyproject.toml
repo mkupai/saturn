@@ -3,11 +3,11 @@ name = "saturn"
 version = "0.1.0"
 description = "ML models and analysis"
 authors = [
-    { name = "qmlai", email = "quantitativeml@gmail.com" },
+    { name = "mpkupai"},
 ]
 license = "MIT"
 readme = "README.md"
-requires-python = ">=3.12,<4.0"
+requires-python = ">=3.13"
 dependencies = [
     "numpy>=2.3.2,<3.0.0",
     "holidays>=0.79,<0.80",
