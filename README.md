@@ -106,6 +106,4 @@ To add a feature, write an `add_*` function in `features.py` and call it from `b
 ## Roadmap / TODO
 
 - Hyperparameter tuning with Optuna  
-- Fetch market & system data directly from TSOs APIs  
-- Add support for more models (RandomForest, Neural Nets)  
-- Dockerize + model registry for reproducible training  
+- Model registry for reproducible training  
