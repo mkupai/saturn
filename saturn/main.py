@@ -29,7 +29,6 @@ def run(config, output_dir="runs"):
     )
     data, feature_names = build_dataset(raw, config)
     predictions, model = walk_forward(data, feature_names, config)
-    predictions = evaluate.add_trading_signals(predictions)
 
     report = "\n\n".join(
         [
@@ -38,9 +37,6 @@ def run(config, output_dir="runs"):
                 type(model).__name__,
                 schema.group_columns,
                 config.target.horizon,
-            ),
-            evaluate.format_trading_report(
-                predictions, evaluate.trading_report(predictions)
             ),
         ]
     )
