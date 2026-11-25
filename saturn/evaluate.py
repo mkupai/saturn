@@ -15,7 +15,11 @@ def _probability_columns(predictions):
 
 
 def _labels(predictions):
-    return [int(column.removeprefix("prob_")) for column in _probability_columns(predictions)]
+    return [
+        int(column.removeprefix("prob_"))
+        for column in _probability_columns(predictions)
+    ]
+
 
 def classification_report(predictions, model_name="", group_columns=(), horizon=0):
     """Classification metrics, baselines and confusion matrix, as text."""
@@ -71,6 +75,7 @@ def classification_report(predictions, model_name="", group_columns=(), horizon=
     confusion = metrics.confusion_matrix(actual, predicted, labels=labels)
     lines.append(f"Confusion matrix (rows = actual):\n{confusion}")
     return "\n".join(lines)
+
 
 def plot_roc(predictions):
     """ROC curve: one curve for binary, one per label (vs the rest) otherwise."""
