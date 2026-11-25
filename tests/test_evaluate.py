@@ -4,12 +4,11 @@ import polars as pl
 from saturn import evaluate
 
 
-def predictions(actual, predicted, probabilities, labels, source=None, timestamps=None):
+def predictions(actual, predicted, probabilities, labels):
     count = len(actual)
     start = datetime.datetime(2024, 1, 1)
     data = {
-        "timestamp": timestamps or [start + datetime.timedelta(hours=h) for h in range(count)],
-        "source": source or [1.0] * count,
+        "timestamp": [start + datetime.timedelta(hours=h) for h in range(count)],
         "actual": actual,
         "predicted": predicted,
         "fold": [0] * count,

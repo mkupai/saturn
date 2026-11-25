@@ -87,10 +87,6 @@ Each run is saved to a new folder `runs/<date_time>/`:
 - `roc.html`, `feature_importances.html`: interactive plots.
 - `config.yaml`: the exact settings used. Model seeds are fixed, so the same config gives the same results.
 
-## Analysis 
-Both XGBoost and a LightGBM models have been trained and evaluated. The results can be found [here](https://github.com/qmlai/saturn/blob/main/docs/analysis.md)
-
-
 ## How the code is organised
 
 Each file does one step, and `main.py` runs them in order:

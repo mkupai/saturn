@@ -36,9 +36,9 @@ def walk_forward(data, feature_names, config, show_progress=True):
     """Train a fresh model per fold (or every refit_every folds) and predict.
 
     Returns (predictions, last_model). `predictions` has one row per tested
-    row: timestamp, group columns, source (the target source value), actual
-    and predicted label, fold number, and one probability column per label, named
-    prob_<label> and ordered from the lowest label to the highest.
+    row: timestamp, group columns, actual and predicted label, fold number,
+    and one probability column per label, named prob_<label> and ordered from
+    the lowest label to the highest.
     """
     schema, training = config.schema, config.training
     features = data.select(feature_names).to_numpy()
@@ -76,7 +76,6 @@ def walk_forward(data, feature_names, config, show_progress=True):
             .select(
                 pl.col(schema.timestamp).alias("timestamp"),
                 *schema.group_columns,
-                pl.col(schema.target_source).alias("source"),
                 pl.col(schema.target).alias("actual"),
             )
             .with_columns(
