@@ -17,24 +17,6 @@ def _probability_columns(predictions):
 def _labels(predictions):
     return [int(column.removeprefix("prob_")) for column in _probability_columns(predictions)]
 
-
-def add_trading_signals(predictions, threshold=0.55):
-    """Add long/short signals and the PnL they earn on the source value.
-
-    Go long (+1) when the highest label (up) has probability > threshold,
-    short (-1) when the lowest label (down) does. PnL = signal * source.
-    """
-    down, up = _probability_columns(predictions)[0], _probability_columns(predictions)[-1]
-    long_signal = (pl.col(up) > threshold).cast(pl.Int8)
-    short_signal = -(pl.col(down) > threshold).cast(pl.Int8)
-    return predictions.with_columns(
-        long_signal=long_signal,
-        short_signal=short_signal,
-        long_pnl=long_signal * pl.col("source"),
-        short_pnl=short_signal * pl.col("source"),
-    ).with_columns(pnl=pl.col("long_pnl") + pl.col("short_pnl"))
-
-
 def classification_report(predictions, model_name="", group_columns=(), horizon=0):
     """Classification metrics, baselines and confusion matrix, as text."""
     actual = predictions["actual"].to_numpy()
@@ -90,79 +72,6 @@ def classification_report(predictions, model_name="", group_columns=(), horizon=
     lines.append(f"Confusion matrix (rows = actual):\n{confusion}")
     return "\n".join(lines)
 
-
-def trading_report(predictions, periods_per_year=365):
-    """Summary of the trading signals. Needs add_trading_signals first.
-
-    The Sharpe ratio uses daily PnL (all rows of a day summed, including days
-    without trades), annualised with periods_per_year (365, or 252).
-    """
-    long_pnl = predictions["long_pnl"].to_numpy()
-    short_pnl = predictions["short_pnl"].to_numpy()
-    pnl = predictions["pnl"].to_numpy()
-    num_long = int((predictions["long_signal"] != 0).sum())
-    num_short = int((predictions["short_signal"] != 0).sum())
-    num_trades = num_long + num_short
-
-    daily_pnl = (
-        predictions.group_by(pl.col("timestamp").dt.date())
-        .agg(pl.col("pnl").sum())["pnl"]
-        .to_numpy()
-    )
-    daily_std = daily_pnl.std(ddof=1) if len(daily_pnl) > 1 else np.nan
-    sharpe = np.nan
-    if daily_std > 0:
-        sharpe = daily_pnl.mean() / daily_std * np.sqrt(periods_per_year)
-
-    cumulative = np.cumsum(pnl)
-    max_drawdown = np.max(np.maximum.accumulate(cumulative) - cumulative)
-
-    def share(count, total):
-        return count / total if total else 0
-
-    return {
-        "num_trades": num_trades,
-        "num_long_trades": num_long,
-        "num_short_trades": num_short,
-        "total_pnl": pnl.sum(),
-        "total_long_pnl": long_pnl.sum(),
-        "total_short_pnl": short_pnl.sum(),
-        "avg_pnl": share(pnl.sum(), num_trades),
-        "avg_long_pnl": share(long_pnl.sum(), num_long),
-        "avg_short_pnl": share(short_pnl.sum(), num_short),
-        "win_rate": share((pnl > 0).sum(), num_trades),
-        "win_rate_long": share((long_pnl > 0).sum(), num_long),
-        "win_rate_short": share((short_pnl > 0).sum(), num_short),
-        "sharpe": sharpe,
-        "max_drawdown": max_drawdown,
-    }
-
-
-def format_trading_report(predictions, report):
-    """The trading summary, then PnL grouped by hour, weekday, month..., as text."""
-    lines = ["Trading performance"]
-    lines += [f"  {name:<18} {value:>12.2f}" for name, value in report.items()]
-
-    ts = pl.col("timestamp")
-    groupings = {
-        "By hour of day": ts.dt.hour(),
-        "By day of week (1 = Monday)": ts.dt.weekday(),
-        "By day of month": ts.dt.day(),
-        "By month": ts.dt.month(),
-        "By quarter": ts.dt.quarter(),
-        "Weekend vs weekday": ts.dt.weekday() >= 6,
-    }
-    for title, group in groupings.items():
-        table = (
-            predictions.group_by(group.alias("group"))
-            .agg(pl.col("long_pnl", "short_pnl", "pnl").sum())
-            .sort("group")
-        )
-        with pl.Config(tbl_rows=-1):  # print every row, not a shortened table
-            lines += ["", title, str(table)]
-    return "\n".join(lines)
-
-
 def plot_roc(predictions):
     """ROC curve: one curve for binary, one per label (vs the rest) otherwise."""
     actual = predictions["actual"].to_numpy()
@@ -197,17 +106,4 @@ def plot_feature_importances(model, feature_names, top_n=None):
         )
     )
     figure.update_layout(title="Feature importances", template="plotly_white")
-    return figure
-
-
-def plot_cumulative_pnl(predictions):
-    """Cumulative long and short PnL over time."""
-    figure = go.Figure()
-    for side in ("long", "short"):
-        figure.add_scatter(
-            x=predictions["timestamp"],
-            y=predictions[f"{side}_pnl"].cum_sum(),
-            name=f"{side.capitalize()} cumulative PnL",
-        )
-    figure.update_layout(title="Cumulative PnL", template="plotly_white")
     return figure

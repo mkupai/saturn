@@ -104,8 +104,8 @@ def test_walk_forward_with_real_models(model_name, label_set):
     predictions, model = walk_forward(data, ["a", "b"], config, show_progress=False)
 
     probability_columns = [f"prob_{label}" for label in label_set]
-    assert predictions.columns[:5] == ["timestamp", "source", "actual", "predicted", "fold"]
-    assert predictions.columns[5:] == probability_columns
+    assert predictions.columns[:4] == ["timestamp", "actual", "predicted", "fold"]
+    assert predictions.columns[4:] == probability_columns
     assert predictions.height == 10
     assert predictions["fold"].to_list() == [0] * 5 + [1] * 5
     assert set(predictions["predicted"]).issubset(label_set)

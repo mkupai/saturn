@@ -29,7 +29,6 @@ def run(config, output_dir="runs"):
     )
     data, feature_names = build_dataset(raw, config)
     predictions, model = walk_forward(data, feature_names, config)
-    predictions = evaluate.add_trading_signals(predictions)
 
     report = "\n\n".join(
         [
@@ -38,9 +37,6 @@ def run(config, output_dir="runs"):
                 type(model).__name__,
                 schema.group_columns,
                 config.target.horizon,
-            ),
-            evaluate.format_trading_report(
-                predictions, evaluate.trading_report(predictions)
             ),
         ]
     )
@@ -54,8 +50,9 @@ def run(config, output_dir="runs"):
     evaluate.plot_feature_importances(model, feature_names).write_html(
         run_dir / "feature_importances.html"
     )
-    evaluate.plot_cumulative_pnl(predictions).write_html(run_dir / "cumulative_pnl.html")
+
     print(f"\nSaved to {run_dir}")
+
     return run_dir
 
 
