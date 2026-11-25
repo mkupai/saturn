@@ -27,7 +27,9 @@ def test_single_series_splits_match_sklearn():
     ours = time_splits(days(10), n_splits=3, test_size=2)
     expected = TimeSeriesSplit(n_splits=3, test_size=2).split(np.zeros((10, 1)))
 
-    for (train, test), (expected_train, expected_test) in zip(ours, expected, strict=True):
+    for (train, test), (expected_train, expected_test) in zip(
+        ours, expected, strict=True
+    ):
         np.testing.assert_array_equal(train, expected_train)
         np.testing.assert_array_equal(test, expected_test)
 
@@ -109,7 +111,9 @@ def test_walk_forward_with_real_models(model_name, label_set):
     assert predictions.height == 10
     assert predictions["fold"].to_list() == [0] * 5 + [1] * 5
     assert set(predictions["predicted"]).issubset(label_set)
-    np.testing.assert_allclose(predictions.select(probability_columns).sum_horizontal(), 1.0)
+    np.testing.assert_allclose(
+        predictions.select(probability_columns).sum_horizontal(), 1.0
+    )
     assert len(model.feature_importances_) == 2
 
 
@@ -127,7 +131,9 @@ def test_a_label_missing_from_a_fold_gets_zero_probability(monkeypatch):
             return np.tile([0.3, 0.7], (len(features), 1))
 
     monkeypatch.setattr(
-        saturn.train, "make_model", lambda name, n_classes, parameters: TwoClassModel(n_classes)
+        saturn.train,
+        "make_model",
+        lambda name, n_classes, parameters: TwoClassModel(n_classes),
     )
     # Label -1 only appears in the last (test) rows.
     data = dataset([0, 1] * 5 + [-1, -1])
@@ -155,7 +161,9 @@ def test_refit_every_retrains_only_every_n_folds(monkeypatch):
             return np.tile([0.5, 0.5], (len(features), 1))
 
     monkeypatch.setattr(
-        saturn.train, "make_model", lambda name, n_classes, parameters: CountingModel(n_classes)
+        saturn.train,
+        "make_model",
+        lambda name, n_classes, parameters: CountingModel(n_classes),
     )
     data = dataset([0, 1] * 10)
     config = Config(training=Training(n_splits=5, test_size=2, refit_every=2))
@@ -181,7 +189,9 @@ def test_embargo_is_at_least_the_horizon(monkeypatch, embargo, train_rows):
             return np.tile([0.5, 0.5], (len(features), 1))
 
     monkeypatch.setattr(
-        saturn.train, "make_model", lambda name, n_classes, parameters: CountingModel(n_classes)
+        saturn.train,
+        "make_model",
+        lambda name, n_classes, parameters: CountingModel(n_classes),
     )
     config = Config(
         target=Target(horizon=3),

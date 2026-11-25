@@ -82,8 +82,9 @@ def add_lags(data, columns, lags, timestamp, group_columns=()):
     """Add `<column>_lag_<n>`: the value n rows earlier in the same group."""
     return data.with_columns(
         [
-            _per_group_in_time_order(pl.col(column).shift(lag), timestamp, group_columns)
-            .alias(f"{column}_lag_{lag}")
+            _per_group_in_time_order(
+                pl.col(column).shift(lag), timestamp, group_columns
+            ).alias(f"{column}_lag_{lag}")
             for column in columns
             for lag in lags
         ]
@@ -110,8 +111,9 @@ def add_rolling(data, columns, windows, statistics, timestamp, group_columns=())
                 rolling = getattr(past_values, f"rolling_{statistic}")
                 expression = rolling(window, min_samples=window)
                 new_columns.append(
-                    _per_group_in_time_order(expression, timestamp, group_columns)
-                    .alias(f"{column}_rolling_{statistic}_{window}")
+                    _per_group_in_time_order(
+                        expression, timestamp, group_columns
+                    ).alias(f"{column}_rolling_{statistic}_{window}")
                 )
     return data.with_columns(new_columns)
 
@@ -139,7 +141,9 @@ def add_target(
     """
     value = pl.col(source)
     if horizon:
-        future = _per_group_in_time_order(value.shift(-horizon), timestamp, group_columns)
+        future = _per_group_in_time_order(
+            value.shift(-horizon), timestamp, group_columns
+        )
         value = future - value
     if kind == "binary":
         label = (value > threshold).cast(pl.Int8)

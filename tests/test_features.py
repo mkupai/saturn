@@ -78,7 +78,9 @@ def test_lags_shift_by_rows_within_each_group_in_time_order():
 def test_rolling_statistics_use_only_past_rows():
     data = pl.DataFrame({"date": days(7), "wind": [1.0, 4.0, 2.0, 8.0, 5.0, 9.0, 3.0]})
 
-    rolled = add_rolling(data, ["wind"], [3], ["mean", "std", "min", "max", "median"], "date")
+    rolled = add_rolling(
+        data, ["wind"], [3], ["mean", "std", "min", "max", "median"], "date"
+    )
 
     # Row 3 (value 8) uses rows 0-2: 1, 4, 2.
     row = rolled.row(3, named=True)
@@ -118,12 +120,25 @@ def test_rolling_is_computed_per_group():
 
     rolled = add_rolling(data, ["wind"], [2], ["mean"], "date", ["market"])
 
-    assert rolled["wind_rolling_mean_2"].to_list() == [None, None, 15.0, None, None, 150.0]
+    assert rolled["wind_rolling_mean_2"].to_list() == [
+        None,
+        None,
+        15.0,
+        None,
+        None,
+        150.0,
+    ]
 
 
 def test_unknown_rolling_statistic_is_rejected():
     with pytest.raises(ValueError, match="variance"):
-        add_rolling(pl.DataFrame({"date": days(1), "x": [1.0]}), ["x"], [2], ["variance"], "date")
+        add_rolling(
+            pl.DataFrame({"date": days(1), "x": [1.0]}),
+            ["x"],
+            [2],
+            ["variance"],
+            "date",
+        )
 
 
 def test_binary_and_ternary_targets():
@@ -160,11 +175,15 @@ def test_build_dataset_adds_features_drops_incomplete_rows_and_sorts():
 
 
 def test_build_dataset_passes_target_parameters():
-    raw = pl.DataFrame({"date": days(3), "wind": [1.0, 2.0, 3.0], "spread": [-1.0, 0.0, 1.0]})
+    raw = pl.DataFrame(
+        {"date": days(3), "wind": [1.0, 2.0, 3.0], "spread": [-1.0, 0.0, 1.0]}
+    )
     config = Config(
         schema=Schema(base_features=["wind"]),
         features=Features(calendar=False),
-        target=Target(name="ternary", parameters={"lower_threshold": -0.5, "upper_threshold": 0.5}),
+        target=Target(
+            name="ternary", parameters={"lower_threshold": -0.5, "upper_threshold": 0.5}
+        ),
     )
 
     data, _ = build_dataset(raw, config)
@@ -183,7 +202,9 @@ def test_with_a_horizon_the_label_is_about_the_change():
     data = pl.DataFrame({"date": days(5), "y": [1.0, 3.0, 2.0, 2.0, 5.0]})
 
     def labels(kind, horizon):
-        labelled = add_target(data, "y", "target", kind, horizon=horizon, timestamp="date")
+        labelled = add_target(
+            data, "y", "target", kind, horizon=horizon, timestamp="date"
+        )
         return labelled["target"].to_list()
 
     assert labels("binary", 1) == [1, 0, 0, 1, None]  # changes +2, -1, 0, +3

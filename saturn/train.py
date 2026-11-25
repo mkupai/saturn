@@ -27,7 +27,9 @@ def time_splits(timestamps, n_splits, test_size, embargo=0):
     for fold in range(n_splits):
         start = first_test + fold * test_size
         train_rows = np.flatnonzero(time_rank < start - embargo)
-        test_rows = np.flatnonzero((time_rank >= start) & (time_rank < start + test_size))
+        test_rows = np.flatnonzero(
+            (time_rank >= start) & (time_rank < start + test_size)
+        )
         splits.append((train_rows, test_rows))
     return splits
 
@@ -62,8 +64,12 @@ def walk_forward(data, feature_names, config, show_progress=True):
             # Models want labels 0..K-1: encode the labels seen in this fold.
             fold_labels, encoded = np.unique(labels[train_rows], return_inverse=True)
             if len(fold_labels) < 2:
-                raise ValueError(f"Fold {fold} trains on a single label: {fold_labels}.")
-            model = make_model(config.model.name, len(fold_labels), config.model.parameters)
+                raise ValueError(
+                    f"Fold {fold} trains on a single label: {fold_labels}."
+                )
+            model = make_model(
+                config.model.name, len(fold_labels), config.model.parameters
+            )
             model.fit(features[train_rows], encoded)
 
         # Probabilities for every label; a label missing from the fold gets 0.

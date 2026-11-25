@@ -3,6 +3,7 @@
 import polars as pl
 from pathlib import Path
 
+
 def read_data(path):
     file_path = Path(path)
     if not file_path.exists():
@@ -16,6 +17,7 @@ def read_data(path):
         data = pl.read_csv(path, try_parse_dates=True)
         return data
     raise ValueError(f"Unsupported file format: {suffix}")
+
 
 def load_data(path, timestamp, timezone="UTC", group_columns=()):
     """Read a CSV/parquet file and make the timestamp column timezone-aware.
@@ -35,5 +37,7 @@ def load_data(path, timestamp, timezone="UTC", group_columns=()):
         return data.with_columns(ts.dt.convert_time_zone(timezone))
 
     seen_before = ts.cum_count().over([timestamp, *group_columns]) > 1
-    ambiguous = pl.when(seen_before).then(pl.lit("latest")).otherwise(pl.lit("earliest"))
+    ambiguous = (
+        pl.when(seen_before).then(pl.lit("latest")).otherwise(pl.lit("earliest"))
+    )
     return data.with_columns(ts.dt.replace_time_zone(timezone, ambiguous=ambiguous))
