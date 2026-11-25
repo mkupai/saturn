@@ -37,3 +37,5 @@ RUN useradd --create-home appuser \
     && chown -R appuser:appuser /app
 
 USER appuser
+
+CMD ["python", "-m", "saturn.main", "--config", "app/config.yaml"]
