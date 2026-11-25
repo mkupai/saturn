@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+
+# Editors
+.vscode/
+
+# Secrets
+.env
+*.env
+
+# Model training artefacts
+catboost_info/
+
+# Run outputs (saturn.main)
+runs/
+data/
