@@ -50,8 +50,9 @@ def run(config, output_dir="runs"):
     evaluate.plot_feature_importances(model, feature_names).write_html(
         run_dir / "feature_importances.html"
     )
-    evaluate.plot_cumulative_pnl(predictions).write_html(run_dir / "cumulative_pnl.html")
+
     print(f"\nSaved to {run_dir}")
+
     return run_dir
 
 

@@ -107,16 +107,3 @@ def plot_feature_importances(model, feature_names, top_n=None):
     )
     figure.update_layout(title="Feature importances", template="plotly_white")
     return figure
-
-
-def plot_cumulative_pnl(predictions):
-    """Cumulative long and short PnL over time."""
-    figure = go.Figure()
-    for side in ("long", "short"):
-        figure.add_scatter(
-            x=predictions["timestamp"],
-            y=predictions[f"{side}_pnl"].cum_sum(),
-            name=f"{side.capitalize()} cumulative PnL",
-        )
-    figure.update_layout(title="Cumulative PnL", template="plotly_white")
-    return figure
