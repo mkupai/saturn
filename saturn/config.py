@@ -14,7 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
 from .features import CALENDAR_COLUMNS, ROLLING_STATISTICS
 
-# BaseModel has an old, deprecated schema() method; our "schema" field replaces it.
+# BaseModel has an old, deprecated schema() method; "schema" field replaces it.
 warnings.filterwarnings("ignore", message='Field name "schema"', category=UserWarning)
 
 CalendarColumn = Literal[*CALENDAR_COLUMNS]
