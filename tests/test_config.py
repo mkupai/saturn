@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pytest
+from pydantic import ValidationError
 
 from saturn.config import Config, load_config
 
@@ -56,7 +57,7 @@ def test_typos_in_the_config_fail_loudly(tmp_path, yaml_text):
     path = tmp_path / "run.yaml"
     path.write_text(yaml_text)
 
-    with pytest.raises(TypeError):
+    with pytest.raises(ValidationError):
         load_config(path)
 
 
