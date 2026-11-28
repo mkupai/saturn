@@ -1,83 +1,96 @@
 """Run settings, loaded from a YAML file such as config.yaml.
 
-Each dataclass below mirrors one section of the YAML file. Unknown keys
-raise a TypeError, so a typo in the config fails loudly.
+Each model below mirrors one section of the YAML file. Pydantic checks the
+types and allowed values when the file is loaded, and unknown keys are
+rejected, so a typo in the config fails loudly before any work starts.
 """
 
-from dataclasses import dataclass, field
+import warnings
 from pathlib import Path
+from typing import Literal
 
 import yaml
+from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
+
+from .features import ROLLING_STATISTICS
+
+# BaseModel has an old, deprecated schema() method; our "schema" field replaces it.
+warnings.filterwarnings("ignore", message='Field name "schema"', category=UserWarning)
+
+RollingStatistic = Literal[*ROLLING_STATISTICS]
 
 
-@dataclass
-class Schema:
+class Schema(BaseModel):
     """Which column of the data plays which role."""
 
-    timestamp: str = "date"
-    target_source: str = "spread"  # the series the label is made from
-    target: str = "target"  # name of the label column that is created
-    base_features: list[str] = field(default_factory=list)  # used as they are
-    group_columns: list[str] = field(default_factory=list)  # one series per group
-    rolling_columns: list[str] = field(default_factory=list)
-    lag_columns: list[str] = field(default_factory=list)
+    model_config = ConfigDict(extra="forbid")  # unknown keys are an error
+
+    timestamp: str = Field(default="date")
+    target_source: str = Field(default="spread")  # the series the label is made from
+    target: str = Field(default="target")  # name of the label column that is created
+    base_features: list[str] = Field(default_factory=list)  # used as they are
+    group_columns: list[str] = Field(default_factory=list)  # one series per group
+    rolling_columns: list[str] = Field(default_factory=list)
+    lag_columns: list[str] = Field(default_factory=list)
 
 
-@dataclass
-class Features:
-    calendar: bool = True
-    holiday_country: str | None = "DE"
-    cyclical: bool = False
-    rolling_windows: list[int] = field(default_factory=lambda: [3, 6, 12, 24, 48, 96])
-    rolling_statistics: list[str] = field(
+class Features(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    calendar: bool = Field(default=True)
+    holiday_country: str | None = Field(default="DE")
+    cyclical: bool = Field(default=False)
+    rolling_windows: list[PositiveInt] = Field(
+        default_factory=lambda: [3, 6, 12, 24, 48, 96]
+    )
+    rolling_statistics: list[RollingStatistic] = Field(
         default_factory=lambda: ["mean", "std", "min", "max", "median"]
     )
-    lags: list[int] = field(default_factory=lambda: [1, 2, 3, 6, 12, 24, 48, 96])
+    lags: list[PositiveInt] = Field(
+        default_factory=lambda: [1, 2, 3, 6, 12, 24, 48, 96]
+    )
 
 
-@dataclass
-class Model:
-    name: str = "lightgbm"  # lightgbm, xgboost or catboost
-    parameters: dict = field(default_factory=dict)  # override the defaults
+class Model(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["lightgbm", "xgboost", "catboost"] = Field(default="lightgbm")
+    parameters: dict = Field(default_factory=dict)  # override the defaults
 
 
-@dataclass
-class Target:
-    name: str | None = "binary"  # binary or ternary (None means binary)
-    horizon: int = 0  # > 0: label the change over this many rows, not the value
-    parameters: dict = field(default_factory=dict)  # thresholds, see add_target
+class Target(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Literal["binary", "ternary"] = Field(default="binary")
+    horizon: NonNegativeInt = Field(default=0)  # > 0: label the change over h rows
+    parameters: dict = Field(default_factory=dict)  # thresholds, see add_target
 
 
-@dataclass
-class Training:
-    n_splits: int = 365  # number of walk-forward folds
-    test_size: int = 96  # timestamps per test fold
-    embargo: int = 0  # timestamps left out between train and test
-    refit_every: int = 1  # retrain every n folds; 7 with daily folds = weekly
+class Training(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    n_splits: PositiveInt = Field(default=365)  # number of walk-forward folds
+    test_size: PositiveInt = Field(default=96)  # timestamps per test fold
+    embargo: NonNegativeInt = Field(default=0)  # timestamps between train and test
+    refit_every: PositiveInt = Field(default=1)  # retrain every n folds; 7 = weekly
 
 
-@dataclass
-class Config:
-    data_path: Path = Path("data/data.csv")
-    timezone: str = "UTC"  # zone of timestamps that have no offset
-    schema: Schema = field(default_factory=Schema)
-    features: Features = field(default_factory=Features)
-    model: Model = field(default_factory=Model)
-    target: Target = field(default_factory=Target)
-    training: Training = field(default_factory=Training)
+class Config(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    data_path: Path = Field(default=Path("data/data.csv"))
+    timezone: str = Field(default="UTC")  # zone of timestamps that have no offset
+    schema: Schema = Field(default_factory=Schema)
+    features: Features = Field(default_factory=Features)
+    model: Model = Field(default_factory=Model)
+    target: Target = Field(default_factory=Target)
+    training: Training = Field(default_factory=Training)
 
 
 def load_config(path) -> Config:
-    """Read a YAML config. A relative data_path is relative to the YAML file."""
+    """Read and check a YAML config. A relative data_path is relative to the file."""
     path = Path(path)
     values = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
-    return Config(
-        data_path=path.parent / values.pop("data_path", "data/data.csv"),
-        timezone=values.pop("timezone", "UTC"),
-        schema=Schema(**values.pop("schema", {})),
-        features=Features(**values.pop("features", {})),
-        model=Model(**values.pop("model", {})),
-        target=Target(**values.pop("target", {})),
-        training=Training(**values.pop("training", {})),
-        **values,  # anything left is an unknown section: Config raises TypeError
-    )
+    config = Config.model_validate(values)
+    config.data_path = path.parent / config.data_path
+    return config

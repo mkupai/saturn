@@ -1,7 +1,6 @@
 """Run the whole pipeline: python -m saturn.main --config config.yaml"""
 
 import argparse
-import dataclasses
 from datetime import datetime
 from pathlib import Path
 
@@ -42,7 +41,7 @@ def run(config, output_dir="runs"):
     )
     print(report)
 
-    settings = dataclasses.asdict(config) | {"data_path": str(config.data_path)}
+    settings = config.model_dump(mode="json")
     (run_dir / "config.yaml").write_text(yaml.safe_dump(settings, sort_keys=False))
     (run_dir / "report.txt").write_text(report)
     predictions.write_parquet(run_dir / "predictions.parquet")
