@@ -33,29 +33,33 @@ def _per_group_in_time_order(expression, timestamp, group_columns):
     return expression.over(order_by=timestamp)
 
 
-def add_calendar(data, timestamp, holiday_country=None):
-    """Add hour, weekday, month, ... and a holiday flag (1 on public holidays)."""
+def add_calendar(data, columns, timestamp, holiday_country=None):
+    """Add the chosen calendar columns, named as in CALENDAR_COLUMNS.
+
+    is_holiday is 1 on the public holidays of holiday_country, else 0.
+    """
     ts = pl.col(timestamp)
     is_holiday = pl.lit(0, dtype=pl.Int8)
-    if holiday_country:
+    if holiday_country and "is_holiday" in columns:
         years = data[timestamp].dt.year()
         dates = holidays.country_holidays(
             holiday_country, years=range(years.min(), years.max() + 1)
         )
         is_holiday = ts.dt.date().is_in(list(dates)).cast(pl.Int8)
 
-    return data.with_columns(
-        hour=ts.dt.hour(),
-        year=ts.dt.year(),
-        month=ts.dt.month(),
-        quarter=ts.dt.quarter(),
-        day_of_week=ts.dt.weekday() - 1,  # Monday = 0
-        day_of_month=ts.dt.day(),
-        day_of_year=ts.dt.ordinal_day(),
-        week_of_year=ts.dt.week(),
-        is_weekend=(ts.dt.weekday() >= 6).cast(pl.Int8),
-        is_holiday=is_holiday,
-    )
+    values = {
+        "hour": ts.dt.hour(),
+        "year": ts.dt.year(),
+        "month": ts.dt.month(),
+        "quarter": ts.dt.quarter(),
+        "day_of_week": ts.dt.weekday() - 1,  # Monday = 0
+        "day_of_month": ts.dt.day(),
+        "day_of_year": ts.dt.ordinal_day(),
+        "week_of_year": ts.dt.week(),
+        "is_weekend": (ts.dt.weekday() >= 6).cast(pl.Int8),
+        "is_holiday": is_holiday,
+    }
+    return data.with_columns([values[name].alias(name) for name in columns])
 
 
 def add_cyclical(data, timestamp):
@@ -179,8 +183,10 @@ def build_dataset(data, config):
 
     feature_names = list(schema.base_features)
     if settings.calendar:
-        data = add_calendar(data, schema.timestamp, settings.holiday_country)
-        feature_names += CALENDAR_COLUMNS
+        data = add_calendar(
+            data, settings.calendar, schema.timestamp, settings.holiday_country
+        )
+        feature_names += settings.calendar
     if settings.cyclical:
         data = add_cyclical(data, schema.timestamp)
         feature_names += cyclical_columns()
