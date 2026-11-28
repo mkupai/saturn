@@ -15,7 +15,7 @@ def test_load_config_reads_every_section(tmp_path):
         "  timestamp: delivery_time\n"
         "  base_features: [wind]\n"
         "  lag_columns: [wind]\n"
-        "features: {calendar: false, lags: [1, 2]}\n"
+        "features: {calendar: [hour, is_holiday], lags: [1, 2]}\n"
         "model: {name: xgboost, parameters: {max_depth: 4}}\n"
         "target: {name: ternary}\n"
         "training: {n_splits: 10, test_size: 24, embargo: 4}\n"
@@ -27,6 +27,7 @@ def test_load_config_reads_every_section(tmp_path):
     assert config.timezone == "Europe/Berlin"
     assert config.schema.timestamp == "delivery_time"
     assert config.schema.lag_columns == ["wind"]
+    assert config.features.calendar == ["hour", "is_holiday"]
     assert config.features.lags == [1, 2]
     assert config.model.parameters == {"max_depth": 4}
     assert config.target.name == "ternary"
@@ -51,7 +52,13 @@ def test_an_absolute_data_path_is_kept(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "yaml_text", ["unknown_section: 1\n", "schema: {timestamps: date}\n"]
+    "yaml_text",
+    [
+        "unknown_section: 1\n",
+        "schema: {timestamps: date}\n",
+        "features: {calendar: [hour, day_of_weak]}\n",
+        "features: {calendar: true}\n",
+    ],
 )
 def test_typos_in_the_config_fail_loudly(tmp_path, yaml_text):
     path = tmp_path / "run.yaml"
