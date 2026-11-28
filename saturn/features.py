@@ -216,7 +216,7 @@ def build_dataset(data, config):
         data,
         schema.target_source,
         schema.target,
-        config.target.name or "binary",
+        config.target.name,
         horizon=config.target.horizon,
         timestamp=schema.timestamp,
         group_columns=schema.group_columns,
