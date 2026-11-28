@@ -12,11 +12,12 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
-from .features import ROLLING_STATISTICS
+from .features import CALENDAR_COLUMNS, ROLLING_STATISTICS
 
 # BaseModel has an old, deprecated schema() method; our "schema" field replaces it.
 warnings.filterwarnings("ignore", message='Field name "schema"', category=UserWarning)
 
+CalendarColumn = Literal[*CALENDAR_COLUMNS]
 RollingStatistic = Literal[*ROLLING_STATISTICS]
 
 
@@ -37,7 +38,8 @@ class Schema(BaseModel):
 class Features(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    calendar: bool = Field(default=True)
+    # Calendar columns to add, e.g. [hour, day_of_week, is_holiday]; none by default.
+    calendar: list[CalendarColumn] = Field(default_factory=list)
     holiday_country: str | None = Field(default="DE")
     cyclical: bool = Field(default=False)
     rolling_windows: list[PositiveInt] = Field(

@@ -28,7 +28,9 @@ def test_calendar_columns_and_holidays():
         datetime.datetime(2024, 12, 31, 23, tzinfo=datetime.UTC),
     ]
 
-    data = add_calendar(pl.DataFrame({"date": timestamps}), "date", "DE")
+    data = add_calendar(
+        pl.DataFrame({"date": timestamps}), CALENDAR_COLUMNS, "date", "DE"
+    )
 
     assert data.select(CALENDAR_COLUMNS).to_dict(as_series=False) == {
         "hour": [0, 12, 12, 23],
@@ -45,9 +47,15 @@ def test_calendar_columns_and_holidays():
 
 
 def test_no_holiday_country_means_no_holidays():
-    data = add_calendar(pl.DataFrame({"date": days(1)}), "date")
+    data = add_calendar(pl.DataFrame({"date": days(1)}), ["is_holiday"], "date")
 
     assert data["is_holiday"].to_list() == [0]
+
+
+def test_calendar_adds_only_the_chosen_columns():
+    data = add_calendar(pl.DataFrame({"date": days(2)}), ["hour", "is_weekend"], "date")
+
+    assert data.columns == ["date", "hour", "is_weekend"]
 
 
 def test_cyclical_columns():
@@ -163,7 +171,7 @@ def test_build_dataset_adds_features_drops_incomplete_rows_and_sorts():
     )
     config = Config(
         schema=Schema(base_features=["wind"], lag_columns=["wind"]),
-        features=Features(calendar=False, lags=[1]),
+        features=Features(lags=[1]),
     )
 
     data, feature_names = build_dataset(raw, config)
@@ -180,7 +188,7 @@ def test_build_dataset_passes_target_parameters():
     )
     config = Config(
         schema=Schema(base_features=["wind"]),
-        features=Features(calendar=False),
+        features=Features(),
         target=Target(
             name="ternary", parameters={"lower_threshold": -0.5, "upper_threshold": 0.5}
         ),
@@ -232,7 +240,7 @@ def test_with_a_horizon_the_source_may_be_a_feature():
     raw = pl.DataFrame({"date": days(5), "spread": [1.0, 2.0, 0.0, 4.0, 5.0]})
     config = Config(
         schema=Schema(base_features=["spread"]),
-        features=Features(calendar=False),
+        features=Features(),
         target=Target(horizon=2),
     )
 
