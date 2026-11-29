@@ -22,9 +22,9 @@ def run(config, output_dir="runs"):
     run_dir = Path(output_dir) / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
     run_dir.mkdir(parents=True)
 
-    schema = config.schema
+    roles = config.roles
     raw = load_data(
-        config.data_path, schema.timestamp, config.timezone, schema.group_columns
+        config.data_path, roles.timestamp, config.timezone, roles.group_columns
     )
     data, feature_names = build_dataset(raw, config)
     predictions, model = walk_forward(data, feature_names, config)
@@ -34,7 +34,7 @@ def run(config, output_dir="runs"):
             evaluate.classification_report(
                 predictions,
                 type(model).__name__,
-                schema.group_columns,
+                roles.group_columns,
                 config.target.horizon,
             ),
         ]

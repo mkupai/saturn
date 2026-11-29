@@ -21,10 +21,18 @@ dependencies = [
     "polars>=1.43.2,<2.0.0",
     "pyyaml>=6.0.2,<7.0.0",
     "pydantic>=2.14.4,<3.0.0",
+    "pandas-stubs>=3.1.0.261029",
+    "scipy-stubs>=1.18.1.1",
+    "types-pyyaml>=6.0.12.20261122",
+    "types-defusedxml>=0.7.0.20260504",
+    "types-gevent>=26.9.0.20261128",
+    "types-pytz>=2026.6.0.20261122",
+    "types-tqdm>=4.70.0.20261122",
 ]
 
 [dependency-groups]
 dev = [
+    "mypy>=2.4.1",
     "pytest>=7.4,<8.0",
     "ruff>=0.16.4",
 ]
@@ -35,3 +43,7 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-root = ""
+
+[[tool.mypy.overrides]]
+module = ["plotly.*", "sklearn.*", "catboost.*"]
+ignore_missing_imports = true

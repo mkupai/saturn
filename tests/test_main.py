@@ -1,7 +1,7 @@
 import numpy as np
 import polars as pl
 
-from saturn.config import Config, Features, Model, Schema, Training
+from saturn.config import Config, Features, Model, Roles, Training
 from saturn.main import run
 
 
@@ -17,7 +17,7 @@ def small_config(tmp_path):
     return Config(
         data_path=data_path,
         timezone="Europe/Berlin",
-        schema=Schema(base_features=["wind"], lag_columns=["spread"]),
+        roles=Roles(base_features=["wind"], lag_columns=["spread"]),
         features=Features(lags=[1, 4]),
         model=Model(parameters={"n_estimators": 5, "min_child_samples": 1}),
         training=Training(n_splits=2, test_size=8),

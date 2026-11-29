@@ -2,7 +2,7 @@ data_path: data/data.csv
 # Timezone of timestamps without an offset, e.g. Europe/Berlin.
 timezone: UTC
 
-schema:
+roles:
   timestamp: date
   target_source: spread
   target: target

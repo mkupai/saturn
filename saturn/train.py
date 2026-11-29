@@ -42,12 +42,12 @@ def walk_forward(data, feature_names, config, show_progress=True):
     and one probability column per label, named prob_<label> and ordered from
     the lowest label to the highest.
     """
-    schema, training = config.schema, config.training
+    roles, training = config.roles, config.training
     features = data.select(feature_names).to_numpy()
-    labels = data[schema.target].to_numpy()
+    labels = data[roles.target].to_numpy()
     all_labels = np.unique(labels)
     splits = time_splits(
-        data[schema.timestamp].to_numpy(),
+        data[roles.timestamp].to_numpy(),
         training.n_splits,
         training.test_size,
         # A label looks `horizon` rows ahead: keep those rows out of training.
@@ -80,9 +80,9 @@ def walk_forward(data, feature_names, config, show_progress=True):
         fold_predictions.append(
             data[test_rows]
             .select(
-                pl.col(schema.timestamp).alias("timestamp"),
-                *schema.group_columns,
-                pl.col(schema.target).alias("actual"),
+                pl.col(roles.timestamp).alias("timestamp"),
+                *roles.group_columns,
+                pl.col(roles.target).alias("actual"),
             )
             .with_columns(
                 pl.Series("predicted", all_labels[probabilities.argmax(axis=1)]),
