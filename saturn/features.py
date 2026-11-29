@@ -11,20 +11,7 @@ import holidays
 import polars as pl
 import polars.selectors as cs
 
-CALENDAR_COLUMNS = [
-    "hour",
-    "year",
-    "month",
-    "quarter",
-    "day_of_week",
-    "day_of_month",
-    "day_of_year",
-    "week_of_year",
-    "is_weekend",
-    "is_holiday",
-]
 CYCLES = {"hour": 24, "day": 365, "month": 12, "quarter": 4}
-ROLLING_STATISTICS = ["mean", "std", "min", "max", "median"]
 
 
 def _per_group_in_time_order(expression, timestamp, group_columns):
@@ -34,7 +21,7 @@ def _per_group_in_time_order(expression, timestamp, group_columns):
 
 
 def add_calendar(data, columns, timestamp, holiday_country=None):
-    """Add the chosen calendar columns, named as in CALENDAR_COLUMNS.
+    """Add the chosen calendar columns, named as in config.CalendarColumn.
 
     is_holiday is 1 on the public holidays of holiday_country, else 0.
     """
@@ -106,11 +93,6 @@ def add_rolling(data, columns, windows, statistics, timestamp, group_columns=())
         past_values = pl.col(column).shift(1)
         for window in windows:
             for statistic in statistics:
-                if statistic not in ROLLING_STATISTICS:
-                    raise ValueError(
-                        f"Unknown rolling statistic {statistic!r}; "
-                        f"use one of {ROLLING_STATISTICS}."
-                    )
                 # e.g. past_values.rolling_mean(window, min_samples=window)
                 rolling = getattr(past_values, f"rolling_{statistic}")
                 expression = rolling(window, min_samples=window)

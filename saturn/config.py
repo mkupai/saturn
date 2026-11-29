@@ -11,10 +11,19 @@ from typing import Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
-from .features import CALENDAR_COLUMNS, ROLLING_STATISTICS
-
-CalendarColumn = Literal[*CALENDAR_COLUMNS]
-RollingStatistic = Literal[*ROLLING_STATISTICS]
+CalendarColumn = Literal[
+    "hour",
+    "year",
+    "month",
+    "quarter",
+    "day_of_week",
+    "day_of_month",
+    "day_of_year",
+    "week_of_year",
+    "is_weekend",
+    "is_holiday",
+]
+RollingStatistic = Literal["mean", "std", "min", "max", "median"]
 
 
 class Roles(BaseModel):

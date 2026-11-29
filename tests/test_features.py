@@ -6,7 +6,6 @@ import pytest
 
 from saturn.config import Config, Features, Roles, Target
 from saturn.features import (
-    CALENDAR_COLUMNS,
     add_calendar,
     add_cyclical,
     add_lags,
@@ -28,11 +27,22 @@ def test_calendar_columns_and_holidays():
         datetime.datetime(2024, 12, 31, 23, tzinfo=datetime.UTC),
     ]
 
-    data = add_calendar(
-        pl.DataFrame({"date": timestamps}), CALENDAR_COLUMNS, "date", "DE"
-    )
+    columns = [
+        "hour",
+        "year",
+        "month",
+        "quarter",
+        "day_of_week",
+        "day_of_month",
+        "day_of_year",
+        "week_of_year",
+        "is_weekend",
+        "is_holiday",
+    ]
 
-    assert data.select(CALENDAR_COLUMNS).to_dict(as_series=False) == {
+    data = add_calendar(pl.DataFrame({"date": timestamps}), columns, "date", "DE")
+
+    assert data.select(columns).to_dict(as_series=False) == {
         "hour": [0, 12, 12, 23],
         "year": [2024, 2024, 2024, 2024],
         "month": [1, 1, 4, 12],
@@ -136,17 +146,6 @@ def test_rolling_is_computed_per_group():
         None,
         150.0,
     ]
-
-
-def test_unknown_rolling_statistic_is_rejected():
-    with pytest.raises(ValueError, match="variance"):
-        add_rolling(
-            pl.DataFrame({"date": days(1), "x": [1.0]}),
-            ["x"],
-            [2],
-            ["variance"],
-            "date",
-        )
 
 
 def test_binary_and_ternary_targets():

@@ -58,6 +58,7 @@ def test_an_absolute_data_path_is_kept(tmp_path):
         "roles: {timestamps: date}\n",
         "features: {calendar: [hour, day_of_weak]}\n",
         "features: {calendar: true}\n",
+        "features: {rolling_statistics: [mean, variance]}\n",
     ],
 )
 def test_typos_in_the_config_fail_loudly(tmp_path, yaml_text):
