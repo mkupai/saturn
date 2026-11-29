@@ -5,7 +5,6 @@ types and allowed values when the file is loaded, and unknown keys are
 rejected, so a typo in the config fails loudly before any work starts.
 """
 
-import warnings
 from pathlib import Path
 from typing import Literal
 
@@ -14,14 +13,11 @@ from pydantic import BaseModel, ConfigDict, Field, NonNegativeInt, PositiveInt
 
 from .features import CALENDAR_COLUMNS, ROLLING_STATISTICS
 
-# BaseModel has an old, deprecated schema() method; "schema" field replaces it.
-warnings.filterwarnings("ignore", message='Field name "schema"', category=UserWarning)
-
 CalendarColumn = Literal[*CALENDAR_COLUMNS]
 RollingStatistic = Literal[*ROLLING_STATISTICS]
 
 
-class Schema(BaseModel):
+class Roles(BaseModel):
     """Which column of the data plays which role."""
 
     model_config = ConfigDict(extra="forbid")  # unknown keys are an error
@@ -82,7 +78,7 @@ class Config(BaseModel):
 
     data_path: Path = Field(default=Path("data/data.csv"))
     timezone: str = Field(default="UTC")  # zone of timestamps that have no offset
-    schema: Schema = Field(default_factory=Schema)
+    roles: Roles = Field(default_factory=Roles)
     features: Features = Field(default_factory=Features)
     model: Model = Field(default_factory=Model)
     target: Target = Field(default_factory=Target)

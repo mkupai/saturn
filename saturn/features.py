@@ -173,67 +173,67 @@ def build_dataset(data, config):
     keeps only the columns needed later, drops rows with a missing value
     (for example the first rows of a lag), and is sorted by time.
     """
-    schema, settings = config.schema, config.features
+    roles, settings = config.roles, config.features
     # Without a horizon the current value decides the label, so it cannot be a feature.
-    if not config.target.horizon and schema.target_source in schema.base_features:
+    if not config.target.horizon and roles.target_source in roles.base_features:
         raise ValueError(
-            f"{schema.target_source!r} is the target source and cannot be a base "
+            f"{roles.target_source!r} is the target source and cannot be a base "
             "feature: its current value decides the label. Use lag_columns."
         )
 
-    feature_names = list(schema.base_features)
+    feature_names = list(roles.base_features)
     if settings.calendar:
         data = add_calendar(
-            data, settings.calendar, schema.timestamp, settings.holiday_country
+            data, settings.calendar, roles.timestamp, settings.holiday_country
         )
         feature_names += settings.calendar
     if settings.cyclical:
-        data = add_cyclical(data, schema.timestamp)
+        data = add_cyclical(data, roles.timestamp)
         feature_names += cyclical_columns()
-    if schema.rolling_columns:
+    if roles.rolling_columns:
         data = add_rolling(
             data,
-            schema.rolling_columns,
+            roles.rolling_columns,
             settings.rolling_windows,
             settings.rolling_statistics,
-            schema.timestamp,
-            schema.group_columns,
+            roles.timestamp,
+            roles.group_columns,
         )
         feature_names += [
             f"{column}_rolling_{statistic}_{window}"
-            for column in schema.rolling_columns
+            for column in roles.rolling_columns
             for window in settings.rolling_windows
             for statistic in settings.rolling_statistics
         ]
-    if schema.lag_columns:
+    if roles.lag_columns:
         data = add_lags(
             data,
-            schema.lag_columns,
+            roles.lag_columns,
             settings.lags,
-            schema.timestamp,
-            schema.group_columns,
+            roles.timestamp,
+            roles.group_columns,
         )
         feature_names += [
             f"{column}_lag_{lag}"
-            for column in schema.lag_columns
+            for column in roles.lag_columns
             for lag in settings.lags
         ]
     data = add_target(
         data,
-        schema.target_source,
-        schema.target,
+        roles.target_source,
+        roles.target,
         config.target.name,
         horizon=config.target.horizon,
-        timestamp=schema.timestamp,
-        group_columns=schema.group_columns,
+        timestamp=roles.timestamp,
+        group_columns=roles.group_columns,
         **config.target.parameters,
     )
 
     columns = [
-        schema.timestamp,
-        *schema.group_columns,
-        schema.target_source,
-        schema.target,
+        roles.timestamp,
+        *roles.group_columns,
+        roles.target_source,
+        roles.target,
         *feature_names,
     ]
     columns = list(dict.fromkeys(columns))  # the source may also be a feature
@@ -241,6 +241,6 @@ def build_dataset(data, config):
         data.select(columns)
         .drop_nulls()
         .drop_nans(subset=cs.float())
-        .sort([schema.timestamp, *schema.group_columns], maintain_order=True)
+        .sort([roles.timestamp, *roles.group_columns], maintain_order=True)
     )
     return data, feature_names

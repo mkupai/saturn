@@ -11,7 +11,7 @@ def test_load_config_reads_every_section(tmp_path):
     path.write_text(
         "data_path: prices.csv\n"
         "timezone: Europe/Berlin\n"
-        "schema:\n"
+        "roles:\n"
         "  timestamp: delivery_time\n"
         "  base_features: [wind]\n"
         "  lag_columns: [wind]\n"
@@ -25,8 +25,8 @@ def test_load_config_reads_every_section(tmp_path):
 
     assert config.data_path == tmp_path / "prices.csv"
     assert config.timezone == "Europe/Berlin"
-    assert config.schema.timestamp == "delivery_time"
-    assert config.schema.lag_columns == ["wind"]
+    assert config.roles.timestamp == "delivery_time"
+    assert config.roles.lag_columns == ["wind"]
     assert config.features.calendar == ["hour", "is_holiday"]
     assert config.features.lags == [1, 2]
     assert config.model.parameters == {"max_depth": 4}
@@ -38,7 +38,7 @@ def test_defaults_match_the_spread_setup():
     config = Config()
 
     assert config.timezone == "UTC"
-    assert config.schema.target_source == "spread"
+    assert config.roles.target_source == "spread"
     assert config.target.name == "binary"
     assert config.target.horizon == 0
     assert config.training.embargo == 0
@@ -55,7 +55,7 @@ def test_an_absolute_data_path_is_kept(tmp_path):
     "yaml_text",
     [
         "unknown_section: 1\n",
-        "schema: {timestamps: date}\n",
+        "roles: {timestamps: date}\n",
         "features: {calendar: [hour, day_of_weak]}\n",
         "features: {calendar: true}\n",
     ],
@@ -71,4 +71,4 @@ def test_typos_in_the_config_fail_loudly(tmp_path, yaml_text):
 def test_the_repository_config_loads():
     config = load_config(Path(__file__).parent.parent / "config.yaml")
 
-    assert config.schema.base_features == ["wind", "solar", "load"]
+    assert config.roles.base_features == ["wind", "solar", "load"]
