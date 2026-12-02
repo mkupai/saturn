@@ -36,7 +36,7 @@ def predict(run_dir):
         raise ValueError("The features differ from those the model was trained on.")
 
     # The newest timestamp of each group: its outcome is not known yet,
-    # which is why we predict it.
+    # which is why it is predicted.
     newest = pl.col(roles.timestamp).max()
     if roles.group_columns:
         newest = newest.over(roles.group_columns)
