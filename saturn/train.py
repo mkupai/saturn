@@ -174,7 +174,10 @@ def train(config, output_dir="runs"):
 
     return run_dir
 
-if __name__ == "__main__":
+def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--config", required=True, help="Path to a YAML config file.")
     train(load_config(parser.parse_args().config))
+
+if __name__ == "__main__":
+    main()    
