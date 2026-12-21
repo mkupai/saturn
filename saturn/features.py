@@ -152,8 +152,10 @@ def build_dataset(data, config):
     """Add all configured features and the label, then clean up.
 
     Returns the dataset and the list of feature column names. The dataset
-    keeps only the columns needed later, drops rows with a missing value
-    (for example the first rows of a lag), and is sorted by time.
+    keeps only the columns needed later, drops rows with a missing feature
+    (for example the first rows of a lag), and is sorted by time. Rows with
+    a missing label are kept: they are the newest rows, whose outcome is not
+    known yet. Training skips them; predict uses them.
     """
     roles, settings = config.roles, config.features
     # Without a horizon the current value decides the label, so it cannot be a feature.
@@ -219,9 +221,10 @@ def build_dataset(data, config):
         *feature_names,
     ]
     columns = list(dict.fromkeys(columns))  # the source may also be a feature
+    everything_but_the_label = [column for column in columns if column != roles.target]
     data = (
         data.select(columns)
-        .drop_nulls()
+        .drop_nulls(subset=everything_but_the_label)
         .drop_nans(subset=cs.float())
         .sort([roles.timestamp, *roles.group_columns], maintain_order=True)
     )
