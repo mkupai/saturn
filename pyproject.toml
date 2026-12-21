@@ -50,5 +50,5 @@ module = ["plotly.*", "sklearn.*", "catboost.*"]
 ignore_missing_imports = true
 
 [project.scripts]
-saturn-train = "saturn.train:main"
-saturn-predict = "saturn.predict:main"
+train = "saturn.train:main"
+predict = "saturn.predict:main"

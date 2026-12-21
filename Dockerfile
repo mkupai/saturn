@@ -39,4 +39,4 @@ RUN useradd --create-home appuser \
 USER appuser
 
 # Print how to train when running docker run saturn
-CMD ["saturn-train", "--help"]
+CMD ["train", "--help"]
