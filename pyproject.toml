@@ -28,6 +28,7 @@ dependencies = [
     "types-gevent>=26.9.0.20261128",
     "types-pytz>=2026.6.0.20261122",
     "types-tqdm>=4.70.0.20261122",
+    "joblib>=1.5.3,<2.0.0",
 ]
 
 [dependency-groups]
