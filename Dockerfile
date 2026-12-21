@@ -38,4 +38,5 @@ RUN useradd --create-home appuser \
 
 USER appuser
 
-CMD ["python", "-m", "saturn.main", "--config", "app/config.yaml"]
+# Print how to train when running docker run saturn
+CMD ["saturn-train", "--help"]
