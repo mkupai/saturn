@@ -38,4 +38,4 @@ RUN useradd --create-home appuser \
 
 USER appuser
 
-CMD ["python", "-m", "saturn.main", "--config", "app/config.yaml"]
+CMD ["python", "-m", "saturn.train", "--config", "app/config.yaml"]
