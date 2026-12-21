@@ -1,6 +1,6 @@
 # saturn
 
-This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) on time-series data, generate classification reports. It is designed for time series classification problems where features include l  agged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
+This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) on time-series data, generate classification reports. It is designed for time series classification problems where features include lagged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
 
 ## Features
 - Features: calendar values and public holidays, sine/cosine encodings, lags and rolling statistics. Rolling windows use past rows only, so the current value never leaks into its own feature.
@@ -14,7 +14,7 @@ This repository provides a framework to train machine learning classifiers (Ligh
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/qmlai/saturn.git
+git clone https://github.com/mkupai/saturn.git
 cd saturn
 ```
 
@@ -64,16 +64,10 @@ Run `deactivate` when you want to leave the environment.
 
 ## Usage
 
-Run the application without activating the environment:
+Run the training pipeline:
 
 ```bash
-uv run python -m saturn.main --config config.yaml
-```
-
-If the environment is already active, run:
-
-```bash
-python -m saturn.main --config config.yaml
+uv run train --config config.yaml
 ```
 
 Relative data paths are resolved from the directory containing the config file.
@@ -81,7 +75,7 @@ Relative data paths are resolved from the directory containing the config file.
 To predict the newest timestamp of each series with a finished run, add the latest rows to the data file and run:
 
 ```bash
-uv run python -m saturn.predict --run runs/<date_time>
+uv run predict --run runs/<date_time>
 ```
 
 Training tests the method on the past and saves the model; predicting uses that model on rows whose outcome is not known yet.
@@ -100,17 +94,14 @@ Each `saturn.predict` call adds `predictions/<date_time>/predictions.parquet` to
 
 ## How the code is organised
 
-Each file does one step, and `main.py` runs them in order:
-
 | File | What it does |
 | --- | --- |
 | `saturn/config.py` | Settings, one dataclass per section of `config.yaml` |
 | `saturn/data.py` | `load_data`: read the CSV and set the timezone |
 | `saturn/features.py` | `add_calendar`, `add_lags`, `add_rolling`, `add_target`, and `build_dataset` to apply them |
 | `saturn/models.py` | `make_model`: a classifier with the project defaults |
-| `saturn/train.py` | `fit` one model, `time_splits` and `walk_forward`: train per fold, return a table of predictions |
 | `saturn/evaluate.py` | Reports and plots computed from that predictions table |
-| `saturn/main.py` | `run`: load, build, train, report, save the model |
+| `saturn/train.py` | `fit` one model, `time_splits` and `walk_forward`: train per fold, return a table of predictions |
 | `saturn/predict.py` | `predict`: load a run's model and predict the newest rows |
 
 To add a feature, write an `add_*` function in `features.py` and call it from `build_dataset`. To add a model, add a branch to `make_model`. To add a metric, read the predictions table in `evaluate.py`.
