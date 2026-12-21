@@ -11,20 +11,7 @@ import holidays
 import polars as pl
 import polars.selectors as cs
 
-CALENDAR_COLUMNS = [
-    "hour",
-    "year",
-    "month",
-    "quarter",
-    "day_of_week",
-    "day_of_month",
-    "day_of_year",
-    "week_of_year",
-    "is_weekend",
-    "is_holiday",
-]
 CYCLES = {"hour": 24, "day": 365, "month": 12, "quarter": 4}
-ROLLING_STATISTICS = ["mean", "std", "min", "max", "median"]
 
 
 def _per_group_in_time_order(expression, timestamp, group_columns):
@@ -33,29 +20,33 @@ def _per_group_in_time_order(expression, timestamp, group_columns):
     return expression.over(order_by=timestamp)
 
 
-def add_calendar(data, timestamp, holiday_country=None):
-    """Add hour, weekday, month, ... and a holiday flag (1 on public holidays)."""
+def add_calendar(data, columns, timestamp, holiday_country=None):
+    """Add the chosen calendar columns, named as in config.CalendarColumn.
+
+    is_holiday is 1 on the public holidays of holiday_country, else 0.
+    """
     ts = pl.col(timestamp)
     is_holiday = pl.lit(0, dtype=pl.Int8)
-    if holiday_country:
+    if holiday_country and "is_holiday" in columns:
         years = data[timestamp].dt.year()
         dates = holidays.country_holidays(
             holiday_country, years=range(years.min(), years.max() + 1)
         )
         is_holiday = ts.dt.date().is_in(list(dates)).cast(pl.Int8)
 
-    return data.with_columns(
-        hour=ts.dt.hour(),
-        year=ts.dt.year(),
-        month=ts.dt.month(),
-        quarter=ts.dt.quarter(),
-        day_of_week=ts.dt.weekday() - 1,  # Monday = 0
-        day_of_month=ts.dt.day(),
-        day_of_year=ts.dt.ordinal_day(),
-        week_of_year=ts.dt.week(),
-        is_weekend=(ts.dt.weekday() >= 6).cast(pl.Int8),
-        is_holiday=is_holiday,
-    )
+    values = {
+        "hour": ts.dt.hour(),
+        "year": ts.dt.year(),
+        "month": ts.dt.month(),
+        "quarter": ts.dt.quarter(),
+        "day_of_week": ts.dt.weekday() - 1,  # Monday = 0
+        "day_of_month": ts.dt.day(),
+        "day_of_year": ts.dt.ordinal_day(),
+        "week_of_year": ts.dt.week(),
+        "is_weekend": (ts.dt.weekday() >= 6).cast(pl.Int8),
+        "is_holiday": is_holiday,
+    }
+    return data.with_columns([values[name].alias(name) for name in columns])
 
 
 def add_cyclical(data, timestamp):
@@ -102,11 +93,6 @@ def add_rolling(data, columns, windows, statistics, timestamp, group_columns=())
         past_values = pl.col(column).shift(1)
         for window in windows:
             for statistic in statistics:
-                if statistic not in ROLLING_STATISTICS:
-                    raise ValueError(
-                        f"Unknown rolling statistic {statistic!r}; "
-                        f"use one of {ROLLING_STATISTICS}."
-                    )
                 # e.g. past_values.rolling_mean(window, min_samples=window)
                 rolling = getattr(past_values, f"rolling_{statistic}")
                 expression = rolling(window, min_samples=window)
@@ -166,75 +152,80 @@ def build_dataset(data, config):
     """Add all configured features and the label, then clean up.
 
     Returns the dataset and the list of feature column names. The dataset
-    keeps only the columns needed later, drops rows with a missing value
-    (for example the first rows of a lag), and is sorted by time.
+    keeps only the columns needed later, drops rows with a missing feature
+    (for example the first rows of a lag), and is sorted by time. Rows with
+    a missing label are kept: they are the newest rows, whose outcome is not
+    known yet. Training skips them; predict uses them.
     """
-    schema, settings = config.schema, config.features
+    roles, settings = config.roles, config.features
     # Without a horizon the current value decides the label, so it cannot be a feature.
-    if not config.target.horizon and schema.target_source in schema.base_features:
+    if not config.target.horizon and roles.target_source in roles.base_features:
         raise ValueError(
-            f"{schema.target_source!r} is the target source and cannot be a base "
+            f"{roles.target_source!r} is the target source and cannot be a base "
             "feature: its current value decides the label. Use lag_columns."
         )
 
-    feature_names = list(schema.base_features)
+    feature_names = list(roles.base_features)
     if settings.calendar:
-        data = add_calendar(data, schema.timestamp, settings.holiday_country)
-        feature_names += CALENDAR_COLUMNS
+        data = add_calendar(
+            data, settings.calendar, roles.timestamp, settings.holiday_country
+        )
+        feature_names += settings.calendar
     if settings.cyclical:
-        data = add_cyclical(data, schema.timestamp)
+        data = add_cyclical(data, roles.timestamp)
         feature_names += cyclical_columns()
-    if schema.rolling_columns:
+    if roles.rolling_columns:
         data = add_rolling(
             data,
-            schema.rolling_columns,
+            roles.rolling_columns,
             settings.rolling_windows,
             settings.rolling_statistics,
-            schema.timestamp,
-            schema.group_columns,
+            roles.timestamp,
+            roles.group_columns,
         )
         feature_names += [
             f"{column}_rolling_{statistic}_{window}"
-            for column in schema.rolling_columns
+            for column in roles.rolling_columns
             for window in settings.rolling_windows
             for statistic in settings.rolling_statistics
         ]
-    if schema.lag_columns:
+    if roles.lag_columns:
         data = add_lags(
             data,
-            schema.lag_columns,
+            roles.lag_columns,
             settings.lags,
-            schema.timestamp,
-            schema.group_columns,
+            roles.timestamp,
+            roles.group_columns,
         )
         feature_names += [
             f"{column}_lag_{lag}"
-            for column in schema.lag_columns
+            for column in roles.lag_columns
             for lag in settings.lags
         ]
     data = add_target(
         data,
-        schema.target_source,
-        schema.target,
-        config.target.name or "binary",
+        roles.target_source,
+        roles.target,
+        config.target.name,
         horizon=config.target.horizon,
-        timestamp=schema.timestamp,
-        group_columns=schema.group_columns,
+        timestamp=roles.timestamp,
+        group_columns=roles.group_columns,
         **config.target.parameters,
     )
 
     columns = [
-        schema.timestamp,
-        *schema.group_columns,
-        schema.target_source,
-        schema.target,
+        roles.timestamp,
+        *roles.group_columns,
+        roles.target_source,
+        roles.target,
         *feature_names,
     ]
     columns = list(dict.fromkeys(columns))  # the source may also be a feature
+    everything_but_the_label = [column for column in columns if column != roles.target]
     data = (
         data.select(columns)
-        .drop_nulls()
+        .drop_nulls(subset=everything_but_the_label)
         .drop_nans(subset=cs.float())
-        .sort([schema.timestamp, *schema.group_columns], maintain_order=True)
+        .sort([roles.timestamp, *roles.group_columns], maintain_order=True)
     )
     return data, feature_names

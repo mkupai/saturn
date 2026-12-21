@@ -1,10 +1,21 @@
 """Walk-forward training: fit on the past, predict the next block of time."""
 
+import argparse
+
 import numpy as np
 import polars as pl
-from tqdm import tqdm
+import joblib
+import yaml
 
+from tqdm import tqdm
+from pathlib import Path
+from datetime import datetime
+
+from . import evaluate
+from .data import load_data
 from .models import make_model
+from .config import load_config
+from .features import build_dataset
 
 
 def time_splits(timestamps, n_splits, test_size, embargo=0):
@@ -34,6 +45,20 @@ def time_splits(timestamps, n_splits, test_size, embargo=0):
     return splits
 
 
+def fit(features, labels, config):
+    """Fit one model. Returns it and the real labels it knows, lowest first.
+
+    Models want labels 0..K-1, so the labels are encoded here. Column i of
+    the model's predict_proba then stands for labels[i] (e.g. -1, 0, 1).
+    """
+    labels, encoded = np.unique(labels, return_inverse=True)
+    if len(labels) < 2:
+        raise ValueError(f"The training rows have a single label: {labels}.")
+    model = make_model(config.model.name, len(labels), config.model.parameters)
+    model.fit(features, encoded)
+    return model, labels
+
+
 def walk_forward(data, feature_names, config, show_progress=True):
     """Train a fresh model per fold (or every refit_every folds) and predict.
 
@@ -42,12 +67,12 @@ def walk_forward(data, feature_names, config, show_progress=True):
     and one probability column per label, named prob_<label> and ordered from
     the lowest label to the highest.
     """
-    schema, training = config.schema, config.training
+    roles, training = config.roles, config.training
     features = data.select(feature_names).to_numpy()
-    labels = data[schema.target].to_numpy()
+    labels = data[roles.target].to_numpy()
     all_labels = np.unique(labels)
     splits = time_splits(
-        data[schema.timestamp].to_numpy(),
+        data[roles.timestamp].to_numpy(),
         training.n_splits,
         training.test_size,
         # A label looks `horizon` rows ahead: keep those rows out of training.
@@ -61,16 +86,7 @@ def walk_forward(data, feature_names, config, show_progress=True):
     ):
         # Retrain every `refit_every` folds; in between, the last model predicts.
         if fold % training.refit_every == 0:
-            # Models want labels 0..K-1: encode the labels seen in this fold.
-            fold_labels, encoded = np.unique(labels[train_rows], return_inverse=True)
-            if len(fold_labels) < 2:
-                raise ValueError(
-                    f"Fold {fold} trains on a single label: {fold_labels}."
-                )
-            model = make_model(
-                config.model.name, len(fold_labels), config.model.parameters
-            )
-            model.fit(features[train_rows], encoded)
+            model, fold_labels = fit(features[train_rows], labels[train_rows], config)
 
         # Probabilities for every label; a label missing from the fold gets 0.
         probabilities = np.zeros((len(test_rows), len(all_labels)))
@@ -80,9 +96,9 @@ def walk_forward(data, feature_names, config, show_progress=True):
         fold_predictions.append(
             data[test_rows]
             .select(
-                pl.col(schema.timestamp).alias("timestamp"),
-                *schema.group_columns,
-                pl.col(schema.target).alias("actual"),
+                pl.col(roles.timestamp).alias("timestamp"),
+                *roles.group_columns,
+                pl.col(roles.target).alias("actual"),
             )
             .with_columns(
                 pl.Series("predicted", all_labels[probabilities.argmax(axis=1)]),
@@ -94,3 +110,74 @@ def walk_forward(data, feature_names, config, show_progress=True):
             )
         )
     return pl.concat(fold_predictions), model
+
+
+def train(config, output_dir="runs"):
+    """Load data, build features, train walk-forward and save the results.
+
+    Everything goes to a new folder output_dir/<date_time>: the config used,
+    predictions.parquet, report.txt, the plots as HTML and model.joblib, the
+    model saturn.predict uses. Returns that folder.
+    """
+    run_dir = Path(output_dir) / datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+    run_dir.mkdir(parents=True)
+
+    roles = config.roles
+    raw = load_data(
+        config.data_path, roles.timestamp, config.timezone, roles.group_columns
+    )
+    data, feature_names = build_dataset(raw, config)
+    # Rows without a label (the newest ones) can't be learned from or scored.
+    labelled = data.filter(pl.col(roles.target).is_not_null())
+
+    # Backtest: how good is the method? It predicts past blocks of time and
+    # compares them with what happened.
+    predictions, _ = walk_forward(labelled, feature_names, config)
+
+    # The model saturn.predict uses: the same method, trained on every
+    # labelled row, including the last block the backtest only tested on.
+    model, labels = fit(
+        labelled.select(feature_names).to_numpy(),
+        labelled[roles.target].to_numpy(),
+        config,
+    )
+
+    report = "\n\n".join(
+        [
+            evaluate.classification_report(
+                predictions,
+                type(model).__name__,
+                roles.group_columns,
+                config.target.horizon,
+            ),
+        ]
+    )
+    print(report)
+
+    # The data path is saved absolute: predict reads this config from inside
+    # the run folder, where a relative path would point to the wrong place.
+    settings = config.model_dump(mode="json")
+    settings["data_path"] = str(config.data_path.resolve())
+    (run_dir / "config.yaml").write_text(yaml.safe_dump(settings, sort_keys=False))
+    (run_dir / "report.txt").write_text(report)
+    predictions.write_parquet(run_dir / "predictions.parquet")
+    evaluate.plot_roc(predictions).write_html(run_dir / "roc.html")
+    evaluate.plot_feature_importances(model, feature_names).write_html(
+        run_dir / "feature_importances.html"
+    )
+    joblib.dump(
+        {"model": model, "features": feature_names, "labels": labels},
+        run_dir / "model.joblib",
+    )
+
+    print(f"\nSaved to {run_dir}")
+
+    return run_dir
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--config", required=True, help="Path to a YAML config file.")
+    train(load_config(parser.parse_args().config))
+
+if __name__ == "__main__":
+    main()    

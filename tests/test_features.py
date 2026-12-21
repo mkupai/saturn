@@ -4,9 +4,8 @@ import numpy as np
 import polars as pl
 import pytest
 
-from saturn.config import Config, Features, Schema, Target
+from saturn.config import Config, Features, Roles, Target
 from saturn.features import (
-    CALENDAR_COLUMNS,
     add_calendar,
     add_cyclical,
     add_lags,
@@ -28,9 +27,22 @@ def test_calendar_columns_and_holidays():
         datetime.datetime(2024, 12, 31, 23, tzinfo=datetime.UTC),
     ]
 
-    data = add_calendar(pl.DataFrame({"date": timestamps}), "date", "DE")
+    columns = [
+        "hour",
+        "year",
+        "month",
+        "quarter",
+        "day_of_week",
+        "day_of_month",
+        "day_of_year",
+        "week_of_year",
+        "is_weekend",
+        "is_holiday",
+    ]
 
-    assert data.select(CALENDAR_COLUMNS).to_dict(as_series=False) == {
+    data = add_calendar(pl.DataFrame({"date": timestamps}), columns, "date", "DE")
+
+    assert data.select(columns).to_dict(as_series=False) == {
         "hour": [0, 12, 12, 23],
         "year": [2024, 2024, 2024, 2024],
         "month": [1, 1, 4, 12],
@@ -45,9 +57,15 @@ def test_calendar_columns_and_holidays():
 
 
 def test_no_holiday_country_means_no_holidays():
-    data = add_calendar(pl.DataFrame({"date": days(1)}), "date")
+    data = add_calendar(pl.DataFrame({"date": days(1)}), ["is_holiday"], "date")
 
     assert data["is_holiday"].to_list() == [0]
+
+
+def test_calendar_adds_only_the_chosen_columns():
+    data = add_calendar(pl.DataFrame({"date": days(2)}), ["hour", "is_weekend"], "date")
+
+    assert data.columns == ["date", "hour", "is_weekend"]
 
 
 def test_cyclical_columns():
@@ -130,17 +148,6 @@ def test_rolling_is_computed_per_group():
     ]
 
 
-def test_unknown_rolling_statistic_is_rejected():
-    with pytest.raises(ValueError, match="variance"):
-        add_rolling(
-            pl.DataFrame({"date": days(1), "x": [1.0]}),
-            ["x"],
-            [2],
-            ["variance"],
-            "date",
-        )
-
-
 def test_binary_and_ternary_targets():
     data = pl.DataFrame({"spread": [-0.02, -0.01, 0.0, 0.01, 0.02]})
 
@@ -162,8 +169,8 @@ def test_build_dataset_adds_features_drops_incomplete_rows_and_sorts():
         }
     )
     config = Config(
-        schema=Schema(base_features=["wind"], lag_columns=["wind"]),
-        features=Features(calendar=False, lags=[1]),
+        roles=Roles(base_features=["wind"], lag_columns=["wind"]),
+        features=Features(lags=[1]),
     )
 
     data, feature_names = build_dataset(raw, config)
@@ -179,8 +186,8 @@ def test_build_dataset_passes_target_parameters():
         {"date": days(3), "wind": [1.0, 2.0, 3.0], "spread": [-1.0, 0.0, 1.0]}
     )
     config = Config(
-        schema=Schema(base_features=["wind"]),
-        features=Features(calendar=False),
+        roles=Roles(base_features=["wind"]),
+        features=Features(),
         target=Target(
             name="ternary", parameters={"lower_threshold": -0.5, "upper_threshold": 0.5}
         ),
@@ -192,7 +199,7 @@ def test_build_dataset_passes_target_parameters():
 
 
 def test_target_source_cannot_be_a_base_feature():
-    config = Config(schema=Schema(base_features=["spread"]))
+    config = Config(roles=Roles(base_features=["spread"]))
 
     with pytest.raises(ValueError, match="lag_columns"):
         build_dataset(pl.DataFrame({"date": days(1), "spread": [1.0]}), config)
@@ -228,11 +235,11 @@ def test_horizon_change_is_per_group():
     assert labelled["target"].to_list() == [1, 0, 1, 0, None, None]
 
 
-def test_with_a_horizon_the_source_may_be_a_feature():
+def test_with_a_horizon_the_source_may_be_a_feature_and_newest_rows_stay():
     raw = pl.DataFrame({"date": days(5), "spread": [1.0, 2.0, 0.0, 4.0, 5.0]})
     config = Config(
-        schema=Schema(base_features=["spread"]),
-        features=Features(calendar=False),
+        roles=Roles(base_features=["spread"]),
+        features=Features(),
         target=Target(horizon=2),
     )
 
@@ -240,4 +247,5 @@ def test_with_a_horizon_the_source_may_be_a_feature():
 
     assert feature_names == ["spread"]
     assert data.columns == ["date", "spread", "target"]
-    assert data["target"].to_list() == [0, 1, 1]  # 1->0, 2->4, 0->5
+    # 1->0, 2->4, 0->5; the last two rows have no future yet but are kept for predict
+    assert data["target"].to_list() == [0, 1, 1, None, None]

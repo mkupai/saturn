@@ -2,7 +2,7 @@ data_path: data/data.csv
 # Timezone of timestamps without an offset, e.g. Europe/Berlin.
 timezone: UTC
 
-schema:
+roles:
   timestamp: date
   target_source: spread
   target: target
@@ -12,7 +12,8 @@ schema:
   lag_columns: []
 
 features:
-  calendar: true
+  calendar: [hour, year, month, quarter, day_of_week, day_of_month, day_of_year,
+             week_of_year, is_weekend, is_holiday]
   holiday_country: DE
   cyclical: false
   rolling_windows: [3, 6, 12, 24, 48, 96]
