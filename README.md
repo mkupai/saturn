@@ -1,5 +1,7 @@
 # saturn
 
+<img width="474" height="266" alt="image" src="https://github.com/user-attachments/assets/dd63f4cd-9eda-4666-8108-1c9d8aed477b" />
+
 This repository provides a framework to train machine learning classifiers (LightGBM, XGBoost, CatBoost) on time-series data, generate classification reports. It is designed for time series classification problems where features include lagged values, rolling statistics, and calendar effects (holidays, time-of-day, etc.). 
 
 ## Features
