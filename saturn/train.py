@@ -34,6 +34,20 @@ def time_splits(timestamps, n_splits, test_size, embargo=0):
     return splits
 
 
+def fit(features, labels, config):
+    """Fit one model. Returns it and the real labels it knows, lowest first.
+
+    Models want labels 0..K-1, so the labels are encoded here. Column i of
+    the model's predict_proba then stands for labels[i] (e.g. -1, 0, 1).
+    """
+    labels, encoded = np.unique(labels, return_inverse=True)
+    if len(labels) < 2:
+        raise ValueError(f"The training rows have a single label: {labels}.")
+    model = make_model(config.model.name, len(labels), config.model.parameters)
+    model.fit(features, encoded)
+    return model, labels
+
+
 def walk_forward(data, feature_names, config, show_progress=True):
     """Train a fresh model per fold (or every refit_every folds) and predict.
 
@@ -61,16 +75,7 @@ def walk_forward(data, feature_names, config, show_progress=True):
     ):
         # Retrain every `refit_every` folds; in between, the last model predicts.
         if fold % training.refit_every == 0:
-            # Models want labels 0..K-1: encode the labels seen in this fold.
-            fold_labels, encoded = np.unique(labels[train_rows], return_inverse=True)
-            if len(fold_labels) < 2:
-                raise ValueError(
-                    f"Fold {fold} trains on a single label: {fold_labels}."
-                )
-            model = make_model(
-                config.model.name, len(fold_labels), config.model.parameters
-            )
-            model.fit(features[train_rows], encoded)
+            model, fold_labels = fit(features[train_rows], labels[train_rows], config)
 
         # Probabilities for every label; a label missing from the fold gets 0.
         probabilities = np.zeros((len(test_rows), len(all_labels)))
