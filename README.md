@@ -78,6 +78,14 @@ python -m saturn.main --config config.yaml
 
 Relative data paths are resolved from the directory containing the config file.
 
+To predict the newest timestamp of each series with a finished run, add the latest rows to the data file and run:
+
+```bash
+uv run python -m saturn.predict --run runs/<date_time>
+```
+
+Training tests the method on the past and saves the model; predicting uses that model on rows whose outcome is not known yet.
+
 Set `timezone` in the config to the zone your timestamps are recorded in (for example `Europe/Berlin`). Timestamps without an offset are read as local times in that zone, including the repeated hour when daylight saving ends, so calendar and holiday features follow the local clock. The default is `UTC`.
 
 ## Output
@@ -86,6 +94,9 @@ Each run is saved to a new folder `runs/<date_time>/`:
 - `predictions.parquet`: one row per tested timestamp with the label, prediction, probabilities.
 - `roc.html`, `feature_importances.html`: interactive plots.
 - `config.yaml`: the exact settings used. Model seeds are fixed, so the same config gives the same results.
+- `model.joblib`: the model trained on every labelled row, used by `saturn.predict`.
+
+Each `saturn.predict` call adds `predictions/<date_time>/predictions.parquet` to the run folder: one row per series at the newest timestamp, with the predicted label and its probabilities.
 
 ## How the code is organised
 
@@ -97,9 +108,10 @@ Each file does one step, and `main.py` runs them in order:
 | `saturn/data.py` | `load_data`: read the CSV and set the timezone |
 | `saturn/features.py` | `add_calendar`, `add_lags`, `add_rolling`, `add_target`, and `build_dataset` to apply them |
 | `saturn/models.py` | `make_model`: a classifier with the project defaults |
-| `saturn/train.py` | `time_splits` and `walk_forward`: train per fold, return a table of predictions |
+| `saturn/train.py` | `fit` one model, `time_splits` and `walk_forward`: train per fold, return a table of predictions |
 | `saturn/evaluate.py` | Reports and plots computed from that predictions table |
-| `saturn/main.py` | `run`: load, build, train, report |
+| `saturn/main.py` | `run`: load, build, train, report, save the model |
+| `saturn/predict.py` | `predict`: load a run's model and predict the newest rows |
 
 To add a feature, write an `add_*` function in `features.py` and call it from `build_dataset`. To add a model, add a branch to `make_model`. To add a metric, read the predictions table in `evaluate.py`.
 

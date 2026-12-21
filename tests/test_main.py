@@ -1,8 +1,9 @@
 import numpy as np
 import polars as pl
 
-from saturn.config import Config, Features, Model, Roles, Training
+from saturn.config import Config, Features, Model, Roles, Target, Training
 from saturn.main import run
+from saturn.predict import predict
 
 
 def small_config(tmp_path):
@@ -34,6 +35,7 @@ def test_run_saves_everything_to_a_run_folder(tmp_path, capsys):
         "predictions.parquet",
         "roc.html",
         "feature_importances.html",
+        "model.joblib",
     }
     predictions = pl.read_parquet(run_dir / "predictions.parquet")
     assert predictions.height == 16
@@ -50,3 +52,19 @@ def test_two_runs_with_the_same_config_give_the_same_predictions(tmp_path):
     assert pl.read_parquet(first / "predictions.parquet").equals(
         pl.read_parquet(second / "predictions.parquet")
     )
+
+
+def test_predict_scores_the_newest_row_whose_outcome_is_unknown(tmp_path):
+    config = small_config(tmp_path).model_copy(update={"target": Target(horizon=1)})
+    run_dir = run(config, output_dir=tmp_path / "runs")
+
+    predictions = predict(run_dir)
+
+    newest = pl.read_csv(config.data_path, try_parse_dates=True)["date"].max()
+    assert predictions.columns == ["timestamp", "predicted", "prob_0", "prob_1"]
+    assert predictions["timestamp"].dt.replace_time_zone(None).to_list() == [newest]
+    assert predictions["predicted"].item() in (0, 1)
+    # The backtest stops where labels stop, one row before the newest one.
+    backtest = pl.read_parquet(run_dir / "predictions.parquet")
+    assert backtest["timestamp"].max() < predictions["timestamp"].item()
+    assert len(list((run_dir / "predictions").glob("*/predictions.parquet"))) == 1

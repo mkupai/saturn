@@ -235,7 +235,7 @@ def test_horizon_change_is_per_group():
     assert labelled["target"].to_list() == [1, 0, 1, 0, None, None]
 
 
-def test_with_a_horizon_the_source_may_be_a_feature():
+def test_with_a_horizon_the_source_may_be_a_feature_and_newest_rows_stay():
     raw = pl.DataFrame({"date": days(5), "spread": [1.0, 2.0, 0.0, 4.0, 5.0]})
     config = Config(
         roles=Roles(base_features=["spread"]),
@@ -247,4 +247,5 @@ def test_with_a_horizon_the_source_may_be_a_feature():
 
     assert feature_names == ["spread"]
     assert data.columns == ["date", "spread", "target"]
-    assert data["target"].to_list() == [0, 1, 1]  # 1->0, 2->4, 0->5
+    # 1->0, 2->4, 0->5; the last two rows have no future yet but are kept for predict
+    assert data["target"].to_list() == [0, 1, 1, None, None]
