@@ -94,6 +94,42 @@ Each run is saved to a new folder `runs/<date_time>/`:
 
 Each `saturn.predict` call adds `predictions/<date_time>/predictions.parquet` to the run folder: one row per series at the newest timestamp, with the predicted label and its probabilities.
 
+## Optional models and Docker images
+
+LightGBM is always installed. XGBoost and CatBoost are optional extras, so you only install what you use.
+
+### With uv
+
+| Goal | Command |
+| --- | --- |
+| Base install: LightGBM only | `uv sync` |
+| Add XGBoost (CPU, small package) | `uv sync --extra xgboost` |
+| Add CatBoost | `uv sync --extra catboost` |
+| Both CPU models | `uv sync --extra xgboost --extra catboost` |
+| XGBoost with GPU support (Linux with an NVIDIA GPU) | `uv sync --extra xgboost-gpu` |
+| Everything except GPU | `uv sync --all-extras --no-extra xgboost-gpu` |
+| Run with an extra | `uv run --extra catboost train --config config.yaml` |
+| After editing `pyproject.toml` | `uv lock` |
+| Add a package to an extra | `uv add --optional catboost "catboost>=1.2.8,<2.0.0"` |
+
+Two things to know:
+
+- `--all-extras` on its own fails: `xgboost` and `xgboost-gpu` are two builds of the same library and cannot be installed together. Exclude one with `--no-extra`.
+- `uv sync` removes what you did not ask for. After `uv sync --extra catboost`, a later plain `uv sync` uninstalls CatBoost again. Repeat the `--extra` flags every time, or use `uv run --extra …`, which only adds.
+
+### With Docker
+
+The `EXTRAS` build argument chooses which extras go into the image; without it, the image has LightGBM only.
+
+| Image | Command |
+| --- | --- |
+| LightGBM only (smallest) | `docker build -t saturn:lightgbm .` |
+| All CPU models | `docker build -t saturn:cpu --build-arg EXTRAS="--extra xgboost --extra catboost" .` |
+| GPU training | `docker build -t saturn:gpu --build-arg EXTRAS="--extra xgboost-gpu --extra catboost" .` |
+| For Cloud Run (x86) from a Mac | `docker buildx build --platform linux/amd64 -t saturn:cpu --build-arg EXTRAS="--extra xgboost --extra catboost" .` |
+
+Train and predict a run with the same image: `model.joblib` only loads where the library that trained it is installed.
+
 ## How the code is organised
 
 | File | What it does |
