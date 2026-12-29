@@ -3,10 +3,9 @@ FROM python:3.13-slim
 # Copy the uv package manager from its official image
 COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /uvx /bin/
 
-# 1- Compile Python bytecode during installation
-# 2- Use copy mode instead of hard links for better compatibility
-# 3- Disable buffering for errors. Buffering can slow down logs prints
-# 4- Append executables from env to path
+# 1- Use copy mode instead of hard links for better compatibility
+# 2- Disable buffering for errors. Buffering can slow down logs prints
+# 3- Append executables from env to path
 ENV UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1 \
     PATH="/app/.venv/bin:$PATH"
