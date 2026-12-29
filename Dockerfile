@@ -35,10 +35,9 @@ COPY . .
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev $EXTRAS
 
-# Create non-root user
+# Code owned by root, only the run folder is writable.
 RUN useradd --create-home appuser \
-    && chown -R appuser:appuser /app
-
+    && mkdir -p /app/runs && chown appuser:appuser /app/runs
 USER appuser
 
 # Print how to train when running docker run saturn
